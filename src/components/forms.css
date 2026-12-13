@@ -1,0 +1,40 @@
+.admin-form { display: grid; gap: 19px; min-width: 0; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.admin-form-grid > *, .admin-form > * { min-width: 0; }
+.admin-form label { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #405a4f; font-size: 14px; font-weight: 550; }
+.admin-form label small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.admin-form :is(input:not([type=checkbox], [type=radio]), textarea, select), .place-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 13px;
+  border: 1px solid #cfd6cd;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  min-height: 45px;
+}
+.admin-form :is(input, textarea, select):focus, .place-search input:focus {
+  outline: 3px solid #33755922;
+  outline-offset: 1px;
+  border-color: var(--green);
+}
+.admin-form :is(input[type=checkbox], input[type=radio]) { width: 17px; height: 17px; accent-color: var(--green); flex: none; }
+.admin-form textarea { resize: vertical; min-height: 85px; }
+.admin-form .admin-panel > label { margin-top: 16px; }
+.admin-form .admin-panel > label:first-child { margin-top: 0; }
+.admin-panel > .admin-form-grid + .admin-form-grid { margin-top: 16px; }
+.admin-save-row { display: flex; justify-content: flex-end; align-items: center; gap: 16px; flex-wrap: wrap; }
+.admin-form button:disabled { cursor: wait; }
+.form-error { margin: 0; color: #a1392b; font-size: 14px; }
+.form-success { padding: 13px 16px; margin: 0 0 18px; background: #e5f1e4; color: #256044; border: 1px solid #c8dec9; border-radius: 9px; font-size: 14px; }
+
+@media (max-width: 760px) {
+  .admin-form :is(input:not([type=checkbox], [type=radio]), textarea, select), .place-search input { font-size: 16px; }
+  .admin-save-row .button { width: 100%; }
+}
+@media (max-width: 580px) {
+  .admin-form-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}

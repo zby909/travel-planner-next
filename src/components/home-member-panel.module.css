@@ -1,7 +1,14 @@
-.panel { display: grid; grid-template-columns: 1fr 1.25fr 1.25fr; gap: 20px; align-items: center; padding-block: 24px; border-bottom: 1px solid #d8dbd0; color: #365143; }
-.panel p { font-size: .95rem; }
-.panel a { display: grid; gap: 7px; padding-left: 20px; border-left: 1px solid #d8dbd0; }
-.panel small { color: #647360; font-size: .77rem; }
+.panel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; align-items: center; padding-block: 24px; border-bottom: 1px solid var(--line); color: var(--dark); }
+.panel > a, .prompt { display: grid; gap: 6px; min-width: 0; }
+.panel > a { padding-left: 24px; border-left: 1px solid var(--line); }
+.panel small, .prompt span { color: var(--muted); font-size: 13px; }
+.panel strong, .prompt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel strong { font-weight: 550; }
-.panel a:hover strong { text-decoration: underline; }
-@media (max-width: 680px) { .panel { grid-template-columns: 1fr 1fr; gap: 12px; } .panel p { grid-column: 1 / -1; margin: 0; } .panel a { padding-left: 0; border-left: 0; } }
+.prompt a { display: inline-flex; align-items: center; gap: 6px; color: var(--rust); font-weight: 650; }
+.panel a:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 680px) {
+  .panel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding-block: 12px 20px; }
+  .prompt { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+  .prompt a { font-size: 14px; flex: none; min-height: 42px; }
+  .panel > a { padding-left: 0; border-left: 0; }
+}

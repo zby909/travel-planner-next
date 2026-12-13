@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { PreservingForm } from "@/components/preserving-form";
-import { VISIT_GROUPS, type VisitGroupLabels } from "@/lib/place-visits";
+import { VisitFields } from "@/components/visit-fields";
+import type { VisitGroupLabels } from "@/lib/place-visits";
 import { recordTravelPlanAction } from "../../record-actions";
 
 // 确认实际日期、同行人和地点后，将计划转换为可继续写手记的到访。
@@ -32,11 +33,7 @@ export function RecordPlanForm({ planId, requestId, startDate, places, labels }:
     </section>
     <section className="admin-panel">
       <h2>到访信息</h2>
-      <div className="admin-form-grid">
-        <label>到访日期<input type="date" name="happenedAt" defaultValue={startDate} /></label>
-        <label>同行人<select name="group" defaultValue="both">{VISIT_GROUPS.map(group => <option key={group} value={group}>{labels[group]}</option>)}<option value="">待补充</option></select></label>
-        <label>日期说明<input name="whenLabel" maxLength={240} placeholder="记不清日期时可填，例如：2026 年秋天" /></label>
-      </div>
+      <VisitFields labels={labels} planStart={startDate} />
       <p className="muted-copy">以上信息会带入选中的每个地点，之后可分别调整日期、写手记和上传照片。保存后计划标为已完成。</p>
     </section>
     {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}

@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import { Icon } from "./icons";
+import "./wishlist.css";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
-import { DestinationPhotoLightbox, type PhotoGallerySelection } from "@/components/destination-photo-lightbox";
+import { useMemo, useState } from "react";
+import { CoverPreview } from "@/components/destination-photo-lightbox";
 import { formatMoney } from "@/lib/format";
-import { photoPreviewUrl } from "@/lib/media";
+import { destinationImages, photoPreviewUrl } from "@/lib/media";
 
 const SEASON_ORDER: Record<string, number> = { 春: 0, 春季: 0, 夏: 1, 夏季: 1, 秋: 2, 秋季: 2, 冬: 3, 冬季: 3 };
 
@@ -13,7 +15,6 @@ export type DestinationExplorerItem = {
   id: string;
   title: string;
   subtitle: string;
-  flag: string;
   imagePath: string | null;
   kind: string;
   types: string[];
@@ -32,13 +33,12 @@ function durationInDays(value: string): number {
   return match ? Number(match[0]) : Number.MAX_SAFE_INTEGER;
 }
 
-// 按杂志目录样式展示目的地；筛选与排序都只影响当前页面。
+// 仅在当前页面筛选心愿，同一币种下可对比预算。
 export function DestinationExplorer({ destinations }: { destinations: DestinationExplorerItem[] }) {
   const [kind, setKind] = useState("全部");
   const [season, setSeason] = useState("全部");
   const [budget, setBudget] = useState(0);
   const [sort, setSort] = useState("recommend");
-  const [gallery, setGallery] = useState<PhotoGallerySelection | null>(null);
   const kindFilters = useMemo(() => [
     { label: "全部旅程", value: "全部" },
     ...[...new Set(destinations.flatMap(item => item.types.length ? item.types : [item.kind]).filter(Boolean))].sort().map(value => ({ label: value, value })),
@@ -77,18 +77,6 @@ export function DestinationExplorer({ destinations }: { destinations: Destinatio
     setSort("recommend");
   }
 
-  // 预览真实景点组图，关闭后的焦点恢复统一交由灯箱组件处理。
-  function openGallery(item: DestinationExplorerItem) {
-    const encodedId = encodeURIComponent(item.id);
-    setGallery({
-      title: item.title,
-      images: item.imagePath ? [item.imagePath] : [0, 1, 2].map(index => `/api/legacy-media/images/${encodedId}-${index}.jpg`),
-    });
-  }
-
-  // 保持稳定的关闭回调引用，避免父组件重渲染导致灯箱重复重置焦点。
-  const closeGallery = useCallback(() => setGallery(null), []);
-
   return (
     <div className="editorial-explorer">
       <div className="editorial-filter">
@@ -107,43 +95,41 @@ export function DestinationExplorer({ destinations }: { destinations: Destinatio
       {visibleDestinations.length > 0 ? (
         <div className="editorial-destination-grid">
           {visibleDestinations.map(item => {
-            const encodedId = encodeURIComponent(item.id);
-            const href = `/destinations/${encodedId}`;
+            const images = destinationImages(item.id, item.imagePath);
+            const href = `/destinations/${encodeURIComponent(item.id)}`;
             return (
-            <article className="editorial-destination" key={item.id}>
-              <div className="cinematic-card-media">
-                <Link className={`editorial-destination-photo cinematic-card-photo${item.imagePath ? " is-single" : ""}`} href={href} aria-label={`查看${item.title}的旅行计划`}>
-                <span className="cinematic-card-main">
-                  <Image src={item.imagePath ? photoPreviewUrl(item.imagePath, 960) : `/api/legacy-media/images/${encodedId}-0.jpg`} alt={`${item.title}的代表风景`} fill unoptimized sizes="(max-width: 700px) 70vw, 23vw" />
-                </span>
-                {!item.imagePath && (
-                  <span className="cinematic-card-thumbnails">
-                    <span><Image src={`/api/legacy-media/images/${encodedId}-1.jpg`} alt={`${item.title}另一处风景`} fill unoptimized sizes="(max-width: 700px) 30vw, 11vw" /></span>
-                    <span><Image src={`/api/legacy-media/images/${encodedId}-2.jpg`} alt={`${item.title}的旅行影像`} fill unoptimized sizes="(max-width: 700px) 30vw, 11vw" /></span>
-                  </span>
-                )}
-                </Link>
-                <button className="cinematic-gallery-trigger" type="button" aria-label={`放大查看${item.title}的风景照片`} onClick={() => openGallery(item)}>⤢ <span>查看照片</span></button>
-              </div>
-              <div className="editorial-destination-copy">
-                <div className="editorial-destination-kicker">{item.flag} {item.kind}</div>
-                <h3><Link href={href}>{item.title}</Link></h3>
-                <p className="editorial-destination-subtitle">{item.subtitle}</p>
-                {item.vibe && <p className="editorial-destination-vibe">{item.vibe}</p>}
-                <div className="editorial-destination-bottom"><span>{[item.months, item.days].filter(Boolean).join(" / ") || "等待计划"}</span><Link href={href}>阅读旅程 <b aria-hidden="true">↗</b></Link></div>
-                {item.pickBudget > 0 && <div className="editorial-destination-budget"><span>双人预算 · {item.currency}</span><strong>{formatMoney(item.pickBudget, item.currency)}</strong></div>}
-              </div>
-            </article>
+              <article className="editorial-destination" key={item.id}>
+                <div className="wish-cover">
+                  <Link className="wish-image" href={href} aria-label={`查看${item.title}的旅行计划`}>
+                    <Image src={photoPreviewUrl(images[0], 960)}
+                      alt={`${item.title}的代表风景`} fill sizes="(max-width: 700px) 90vw, 30vw" />
+                  </Link>
+                  <CoverPreview title={item.title} images={images} />
+                </div>
+                <div className="wish-copy">
+                  <div className="wish-meta">
+                    <span>{item.kind}</span>
+                    <span>{[item.months, item.days].filter(Boolean).join(" · ")}</span>
+                  </div>
+                  <h3><Link href={href}>{item.title}<Icon name="arrow" /></Link></h3>
+                  <p>{item.subtitle}</p>
+                  {item.vibe && <p className="wish-note">{item.vibe}</p>}
+                  {item.pickBudget > 0 && (
+                    <div className="wish-budget">
+                      <span>双人预算 · {item.currency}</span><strong>{formatMoney(item.pickBudget, item.currency)}</strong>
+                    </div>
+                  )}
+                </div>
+              </article>
             );
           })}
         </div>
       ) : (
-        <div className="editorial-empty" data-testid="empty-destinations">
+        <div className="journal-empty" data-testid="empty-destinations">
           <p>没有符合条件的目的地。</p>
           <button type="button" onClick={resetFilters}>查看全部目的地 ↗</button>
         </div>
       )}
-      {gallery && <DestinationPhotoLightbox selection={gallery} onClose={closeGallery} />}
     </div>
   );
 }

@@ -48,7 +48,7 @@ If the reverse proxy rewrites the Host header, configure APP_ORIGIN to the exact
 
 ## Public and private display
 
-New installations default to public display. The administrator can switch to members-only mode under /admin/settings. The admin area always requires a member session.
+The web setup form at `/setup` preselects members-only visibility. Installations bootstrapped by environment variables or the CLI use public display when no visibility setting exists. Review the setting in `/admin/settings` before adding personal material. The admin area always requires a member session.
 
 In public mode, visited-place details, notes, and their photos are visible to visitors. In private mode, travel pages and media require an authenticated member session. A private-mode switch cannot revoke content already copied, downloaded, cached, or indexed by visitors.
 

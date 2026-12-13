@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { normalizeMapRegionName } from "@/lib/geo-presets";
 import { VISIT_GROUPS, type VisitGroup, type VisitGroupLabels } from "@/lib/place-visits";
 
 type EChartsParams = {
@@ -52,12 +51,14 @@ const groupColors: Record<string, string> = {
 
 const DEFAULT_GROUP_NAMES = { both: "我们一起去过", her: "TA单独去过", mine: "我单独去过" };
 
+// 地图浮层接受 HTML，展示地点和手记前先转义。
 function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[char] ?? char));
 }
 
+// 同一页面只加载一次离线地图脚本，失败后允许重新进入时重试。
 function loadScript(src: string, isReady: () => boolean): Promise<void> {
   if (isReady()) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -109,7 +110,9 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
   const [nearby, setNearby] = useState(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [mode, setMode] = useState<"world" | "china" | "city">("china");
+  const [mode, setMode] = useState<"world" | "china" | "city">(() =>
+    places.some(place => place.country === "China" || !place.country) ? "china" : "world",
+  );
   const [group, setGroup] = useState<"all" | VisitGroup>("all");
 
   // 地图进入附近视口后再加载离线资源，优先呈现照片目录与时间轴。
@@ -166,19 +169,22 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
     if (!ready || !chart || !geometry) return;
 
     const mapName = mode === "world" ? "travelWorld" : mode === "china" ? "travelChina" : "travelCity";
-    const mapData = mode === "world" ? geometry.world : mode === "china" ? geometry.china : geometry.city;
+    const mapData = geometry[mode];
     if (!mapData) return;
     if (!registeredMapsRef.current.has(mapName)) {
       window.echarts?.registerMap(mapName, mapData);
       registeredMapsRef.current.add(mapName);
     }
 
-    const visible = places.filter((place) => group === "all" || place.groups.includes(group));
-    const regionName = (place: MapPlace) =>
-      normalizeMapRegionName(mode, mode === "world" ? place.country : mode === "china" ? place.province : place.city);
+    // 省市底图只覆盖中国。保留没有国家字段的历史手填坐标。
+    const visible = places.filter(place =>
+      (mode === "world" || !place.country || place.country === "China") &&
+      (group === "all" || place.groups.includes(group)),
+    );
+    const field = mode === "world" ? "country" : mode === "china" ? "province" : "city";
     const groupedRegions = new Map<string, MapPlace[]>();
     for (const place of visible) {
-      const name = regionName(place);
+      const name = place[field];
       if (!name) continue;
       const list = groupedRegions.get(name) ?? [];
       list.push(place);
@@ -202,7 +208,7 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
         value: [place.longitude, place.latitude],
         itemStyle: { color: groupColors[group === "all" ? place.groups[0] : group] ?? "#687368" },
         placeGroup: place.groups.map(key => groupLabels[key]).join(" · ") || "已到访",
-        note: place.mapNote ?? "区域高亮表示有到访记录，不代表游遍整个区域。",
+        note: place.mapNote,
       }));
 
     // 点击地图上的地点后，直接进入对应地点的独立详情页。
@@ -213,11 +219,11 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
     };
     chart.on("click", handlePointClick);
 
-    const tooltipFormatter = (rawParams: unknown) => {
-      const params = rawParams as EChartsParams;
+    // 区域浮层汇总地点，单个标记展示所属成员及地图说明。
+    const tooltipFormatter = (params: EChartsParams) => {
       const item = params.data;
       if (item?.value) {
-        return `<strong>${escapeHtml(item.name ?? params.name)}</strong><br/>${escapeHtml(item.placeGroup ?? "已到访")}<br/><small>${escapeHtml(item.note)}</small><br/><small>点击地图点，查看这个地方的手记和相册</small>`;
+        return `<strong>${escapeHtml(item.name ?? params.name)}</strong><br/>${escapeHtml(item.placeGroup ?? "已到访")}${item.note ? `<br/><small>${escapeHtml(item.note)}</small>` : ""}<br/><small>点按标记查看手记和相册</small>`;
       }
       const name = String(params.name ?? "");
       const matched = groupedRegions.get(name) ?? [];
@@ -230,12 +236,11 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
     if (isModeChange) {
       chart.setOption({
         animationDuration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350,
-        tooltip: { trigger: "item", formatter: tooltipFormatter },
+        tooltip: { trigger: "item", confine: true, extraCssText: "max-width:min(270px, 66vw);white-space:normal;overflow-wrap:anywhere;", formatter: tooltipFormatter },
         geo: {
           map: mapName,
           roam: true,
-          zoom: mode === "world" ? 1.05 : 1,
-          center: mode === "world" ? [112, 29] : undefined,
+          zoom: 1,
           scaleLimit: { min: 0.7, max: 8 },
           itemStyle: { areaColor: "#e9e5da", borderColor: "#c7c4b8", borderWidth: 0.7 },
           emphasis: { itemStyle: { areaColor: "#d8c3a6" }, label: { show: false } },
@@ -246,7 +251,8 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
             name: "旅行足迹",
             type: "scatter",
             coordinateSystem: "geo",
-            symbolSize: mode === "world" ? 10 : 8,
+            symbolSize: 11,
+            itemStyle: { borderColor: "#fffdf7", borderWidth: 1.4, opacity: .96 },
             data: points,
             emphasis: { scale: 1.45 },
           },
@@ -292,8 +298,8 @@ export function VisitedMap({ places, groupLabels = DEFAULT_GROUP_NAMES }: { plac
       ) : nearby && !ready ? (
         <div className="map-fallback">正在加载离线地图资源…</div>
       ) : null}
-      {!loadError ? <div ref={containerRef} className="map-canvas" role="img" aria-label="可缩放的国家、省份和城市足迹地图" /> : null}
-      <p className="map-caption">地图填色代表该行政区域内存在到访记录，不代表整片区域都已探索。可滚轮缩放、拖动地图。</p>
+      {!loadError ? <div ref={containerRef} className="map-canvas" data-mode={mode} role="img" aria-label="可缩放的国家、省份和城市足迹地图" /> : null}
+      <p className="map-caption">点按标记查看手记，拖动或缩放地图。填色表示区域内有到访记录。</p>
     </section>
   );
 }

@@ -605,6 +605,21 @@ async function run() {
 
   await verifyPlaceVisits({ page, browser, host, prisma, placeId: createdPlaceId, firstVisitId: originalStory.id, photoBuffer });
 
+  // 手记写到一半再选择老地点，保存后需落在单独的一次到访。
+  const beforeRepeat = await prisma.travelMemory.count({ where: { placeId: "test-town" } });
+  const town = await prisma.visitedPlace.findUniqueOrThrow({ where: { id: "test-town" } });
+  await page.goto(host + "/admin/places/new");
+  await page.locator('textarea[name="content"]').fill("沿着原来的小路，再走了一回。");
+  await page.locator('input[name="name"]').fill(town.name);
+  await page.getByRole("button", { name: /添加一次到访/ }).first().click();
+  assert(await page.locator('select[name="placeId"]').inputValue() === town.id, "Wrong place suggested");
+  await page.getByRole("button", { name: "保存这次到访" }).click();
+  await page.waitForURL(url => url.pathname === "/admin/places/test-town" && url.searchParams.has("visit"));
+  assert(await page.locator(".place-note-form textarea").inputValue() === "沿着原来的小路，再走了一回。",
+    "Switching to an existing place lost the note");
+  assert(await prisma.travelMemory.count({ where: { placeId: town.id } }) === beforeRepeat + 1,
+    "Quick entry must append a new visit");
+
   // Both people can log in independently; changing a password revokes only that account's sessions.
   const secondaryContext = await browser.newContext();
   const secondaryPage = await secondaryContext.newPage();

@@ -2,77 +2,68 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, useRef } from "react";
+import { Icon, type IconName } from "@/components/icons";
 
-type UserRole = string;
+type NavItem = { href: string; label: string; icon: IconName; adminOnly?: boolean };
 
-const NAV_GROUPS = [
-  {
-    caption: "概览",
-    items: [{ href: "/admin", label: "工作台" }],
-  },
+const sections: { caption: string; items: NavItem[] }[] = [
   {
     caption: "旅行手记",
     items: [
-      { href: "/admin/places", label: "去过的地方" },
-      { href: "/admin/destinations", label: "想去的地方" },
-      { href: "/admin/plans", label: "出行计划" },
+      { href: "/admin", label: "工作台", icon: "grid" },
+      { href: "/admin/places", label: "去过的地方", icon: "pin" },
+      { href: "/admin/destinations", label: "想去的地方", icon: "heart" },
+      { href: "/admin/plans", label: "出行计划", icon: "calendar" },
+      { href: "/admin/timeline", label: "独立时间轴", icon: "time" },
     ],
   },
   {
-    caption: "空间与安全",
+    caption: "空间设置",
     items: [
-      { href: "/admin/users", label: "成员与邀请", adminOnly: true },
-      { href: "/admin/settings", label: "站点设置", adminOnly: true },
-      { href: "/admin/restore", label: "备份与恢复", adminOnly: true },
-      { href: "/admin/account", label: "修改密码" },
+      { href: "/admin/users", label: "成员与邀请", icon: "people", adminOnly: true },
+      { href: "/admin/settings", label: "站点设置", icon: "settings", adminOnly: true },
+      { href: "/admin/restore", label: "备份与恢复", icon: "backup", adminOnly: true },
+      { href: "/admin/tokens", label: "AI / CLI 授权", icon: "code" },
+      { href: "/admin/account", label: "修改密码", icon: "key" },
     ],
   },
-  {
-    caption: "进阶工具",
-    items: [
-      { href: "/admin/timeline", label: "独立时间轴" },
-      { href: "/admin/tokens", label: "AI / CLI 授权" },
-    ],
-  },
-] as const;
+];
 
-// 判断当前页面是否属于导航入口，详情页也会高亮对应模块。
-function isActivePath(pathname: string, href: string): boolean {
-  return href === "/admin"
-    ? pathname === href
-    : pathname === href || pathname.startsWith(`${href}/`);
-}
-
-// 将后台导航按内容分组，并为当前页面提供明确的定位状态。
-export function AdminNavigation({ role }: { role: UserRole }) {
+// 窄屏菜单展开后可按 Escape 收起，切换页面时自动关闭。
+export function AdminNavigation({ role }: { role: string }) {
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
 
   return (
-    <nav className="admin-nav" aria-label="后台导航">
-      {NAV_GROUPS.map(group => {
-        const items = group.items.filter(item => !("adminOnly" in item) || !item.adminOnly || role === "ADMIN");
-        if (items.length === 0) return null;
-
-        return (
-          <div className="admin-nav-group" key={group.caption}>
-            <span className="admin-nav-caption">{group.caption}</span>
-            {items.map(item => {
-              const active = isActivePath(pathname, item.href);
+    <div className="studio-menu" onKeyDown={event => {
+      if (open && event.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    }} onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
+      <button type="button" className="menu-toggle" aria-expanded={open} ref={button}
+        aria-controls="studio-nav" onClick={() => setOpen(!open)}>
+        <Icon name={open ? "close" : "menu"} />菜单
+      </button>
+      <nav className="admin-nav" aria-label="后台导航" id="studio-nav" data-open={open}>
+        {sections.map(section => (
+          <div className="admin-nav-group" key={section.caption}>
+            <span className="admin-nav-caption">{section.caption}</span>
+            {section.items.filter(item => !item.adminOnly || role === "ADMIN").map(({ href, icon, label }) => {
+              const active = pathname === href || (href !== "/admin" && pathname.startsWith(href + "/"));
               return (
-                <Link
-                  href={item.href}
-                  key={item.href}
-                  className={active ? "is-active" : undefined}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <span>{item.label}</span>
+                <Link href={href} key={href} aria-current={active ? "page" : undefined} onClick={() => setOpen(false)}>
+                  <Icon name={icon} /><span>{label}</span>
                 </Link>
               );
             })}
           </div>
-        );
-      })}
-      <Link className="admin-mobile-public-link" href="/">查看公开页面 ↗</Link>
-    </nav>
+        ))}
+      </nav>
+    </div>
   );
 }

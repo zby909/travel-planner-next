@@ -12,6 +12,14 @@ export function getDestinationCoverUrl(id: string, image: string | null): string
   return /^https?:\/\//i.test(image) ? image : getPlaceImageUrl(image);
 }
 
+// 旧心愿单按编号存放三张风景照，手动上传的心愿使用单独的封面。
+export function destinationImages(id: string, image: string | null) {
+  const cover = getDestinationCoverUrl(id, image);
+  if (image) return [cover];
+  const base = `/api/legacy-media/images/${encodeURIComponent(id)}`;
+  return [cover, `${base}-1.jpg`, `${base}-2.jpg`];
+}
+
 // 前台相册和编辑器使用相同的受管图片地址。
 export function getPlacePhotoUrl(photo: {
   filePath: string;

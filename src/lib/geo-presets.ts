@@ -367,7 +367,10 @@ export function searchGeoPresets(query: string, limit = 8): GeoPreset[] {
 export function normalizeMapRegionName(mode: "world" | "china" | "city", raw: string | null): string | null {
   const value = raw?.trim();
   if (!value) return null;
-  if (mode === "world") return COUNTRY_ALIASES[value] ?? value;
-  if (mode === "china") return PROVINCE_ALIASES[value] ?? value;
+  if (mode === "world") {
+    if (/^(china|cn|chn|中华人民共和国)$/i.test(value)) return "China";
+    return Object.hasOwn(COUNTRY_ALIASES, value) ? COUNTRY_ALIASES[value] : value;
+  }
+  if (mode === "china" && Object.hasOwn(PROVINCE_ALIASES, value)) return PROVINCE_ALIASES[value];
   return value;
 }

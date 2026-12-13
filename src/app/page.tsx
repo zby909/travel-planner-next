@@ -2,109 +2,154 @@ import Image from "next/image";
 import Link from "next/link";
 import { DestinationExplorer } from "@/components/destination-explorer";
 import { HomeMemberPanel } from "@/components/home-member-panel";
+import { Icon } from "@/components/icons";
 import { PlacePhotoGallery } from "@/components/place-photo-gallery";
-import { SiteHeader } from "@/components/site-header";
+import { SiteFooter, SiteHeader } from "@/components/site-header";
+import { needsInitialSetup } from "@/lib/auth";
 import { visibleMemoryWhere } from "@/lib/content-visibility";
 import { parseJsonArray } from "@/lib/format";
-import { coverPosition, getDestinationCoverUrl, getPlaceImageUrl, getPlacePhotoUrl, photoPreviewUrl } from "@/lib/media";
-import { getVisitDate, visitGroupLabel, visitPhotoOrder } from "@/lib/place-visits";
-import { needsInitialSetup } from "@/lib/auth";
+import { getFeaturedPhotos, getRecentVisits } from "@/lib/journal";
+import { coverPosition, getDestinationCoverUrl, getPlaceImageUrl, photoPreviewUrl } from "@/lib/media";
+import { visitGroupLabel } from "@/lib/place-visits";
 import { prisma } from "@/lib/prisma";
-import { requireSiteContentAccess } from "@/lib/site-access";
+import { getSiteContentAccess, requireSiteContentAccess } from "@/lib/site-access";
 import { getGroupLabels, getSiteSettings } from "@/lib/site-settings";
+import { JournalCover, type CoverPhoto } from "./journal-cover";
 import styles from "./home-editorial.module.css";
 
 export const dynamic = "force-dynamic";
-const photoFields = { filePath: true, mediaAsset: { select: { id: true, status: true, fileName: true, width: true, height: true } } } as const;
-const placeFields = { id: true, name: true, region: true, image: true, coverX: true, coverY: true } as const;
 
-// 首页从两个人已有的照片中选封面，最近更新与按旅行日期排列的足迹分别呈现。
+// 未登录的私密空间保留通用标题。
+export async function generateMetadata() {
+  if (!(await getSiteContentAccess()).allowed) return {};
+  const { siteName } = await getSiteSettings();
+  return { title: siteName === "两个人的旅行手记" ? siteName : `${siteName}｜两个人的旅行手记` };
+}
+
+// 没有近期手记的旧档案仍可从地点封面或心愿单翻看照片。
+async function fallbackCover(wish?: { id: string; title: string; imagePath: string | null }): Promise<CoverPhoto[]> {
+  const place = await prisma.visitedPlace.findFirst({
+    where: { isArchived: false, NOT: { image: { contains: "placeholder" } } },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, image: true, coverX: true, coverY: true },
+  });
+  if (place) return [{
+    label: place.name, src: getPlaceImageUrl(place.image), position: coverPosition(place),
+    href: `/visited/${encodeURIComponent(place.id)}`,
+  }];
+  if (!wish) return [];
+  return [{
+    label: wish.title, src: getDestinationCoverUrl(wish.id, wish.imagePath),
+    href: `/destinations/${encodeURIComponent(wish.id)}`,
+  }];
+}
+
+// 先验证访问权限，再并行读取手记目录和心愿单。
 export default async function HomePage() {
   const user = await requireSiteContentAccess("/");
-  const [settings, destinations, placeCount, visitCount, photoCount, firstCover, curatedPhotos, memories, showSetup] = await Promise.all([
+  const [settings, destinations, placeCount, visitCount, photoCount, featured, recent, showSetup] = await Promise.all([
     getSiteSettings(),
-    prisma.destination.findMany({ where: { isArchived: false }, orderBy: [{ rank: "asc" }, { id: "asc" }], select: {
-      id: true, title: true, subtitle: true, flag: true, imagePath: true, kind: true, typesJson: true, months: true,
-      seasonsJson: true, days: true, pickBudget: true, currency: true, rank: true, vibe: true,
-    } }),
+    prisma.destination.findMany({
+      where: { isArchived: false }, orderBy: [{ rank: "asc" }, { id: "asc" }],
+      select: {
+        id: true, title: true, subtitle: true, imagePath: true, kind: true, typesJson: true,
+        months: true, seasonsJson: true, days: true, pickBudget: true, currency: true, rank: true, vibe: true,
+      },
+    }),
     prisma.visitedPlace.count({ where: { isArchived: false } }),
     prisma.travelMemory.count({ where: visibleMemoryWhere }),
     prisma.travelPhoto.count({ where: { memory: visibleMemoryWhere } }),
-    prisma.visitedPlace.findFirst({ where: { isArchived: false, NOT: { image: { contains: "placeholder" } } },
-      orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: placeFields }),
-    prisma.travelPhoto.findMany({ where: { isFeatured: true, memory: visibleMemoryWhere }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      select: { ...photoFields, id: true, altText: true, memory: { select: { id: true, happenedAt: true, whenLabel: true, place: { select: { id: true, name: true } } } } } }),
-    prisma.travelMemory.findMany({ where: visibleMemoryWhere, orderBy: [{ updatedAt: "desc" }, { place: { sortOrder: "asc" } }, { id: "asc" }], take: 4,
-      select: { id: true, happenedAt: true, whenLabel: true, group: true, title: true, place: { select: placeFields },
-        photos: { orderBy: visitPhotoOrder, take: 1, select: photoFields } } }),
-    user ? Promise.resolve(false) : needsInitialSetup(),
+    getFeaturedPhotos(),
+    getRecentVisits(),
+    !user && needsInitialSetup(),
   ]);
-  const labels = getGroupLabels(settings);
-  const recent = memories.flatMap(visit => {
-    if (!visit.place) return [];
-    const photo = visit.photos[0] && getPlacePhotoUrl(visit.photos[0]);
-    return [{ ...visit, place: visit.place, image: photo || getPlaceImageUrl(visit.place.image),
-      position: photo ? "center" : coverPosition(visit.place), href: `/visited/${encodeURIComponent(visit.place.id)}#visit-${visit.id}` }];
-  });
-  const featured = curatedPhotos.flatMap(photo => {
-    const src = getPlacePhotoUrl(photo);
-    const place = photo.memory?.place;
-    return src && place && photo.memory ? [{
-      id: photo.id, src, alt: photo.altText || `${place.name}旅行照片`, caption: photo.altText,
-      width: photo.mediaAsset?.width, height: photo.mediaAsset?.height,
-      href: `/visited/${encodeURIComponent(place.id)}#visit-${photo.memory.id}`, label: `${place.name} · ${getVisitDate(photo.memory).label}`,
-    }] : [];
-  });
-  const recentCover = recent.find(visit => !visit.image.includes("placeholder"));
-  const wish = destinations.find(item => !item.imagePath?.includes("placeholder"));
-  const cover = featured[0] ? { src: featured[0].src, label: featured[0].label, href: featured[0].href, position: "center" }
-    : recentCover ? { src: recentCover.image, label: recentCover.place.name, href: recentCover.href, position: recentCover.position }
-    : firstCover ? { src: getPlaceImageUrl(firstCover.image), label: firstCover.name, href: `/visited/${encodeURIComponent(firstCover.id)}`, position: coverPosition(firstCover) }
-    : wish ? { src: getDestinationCoverUrl(wish.id, wish.imagePath), label: wish.title, href: `/destinations/${encodeURIComponent(wish.id)}`, position: "center" } : null;
-  const wishes = destinations.map(({ imagePath, typesJson, seasonsJson, ...item }) => ({
-    ...item, imagePath: imagePath ? getDestinationCoverUrl(item.id, imagePath) : null, types: parseJsonArray(typesJson), seasons: parseJsonArray(seasonsJson),
-  }));
-  const latestVisit = recent[0] ? { id: recent[0].id, placeId: recent[0].place.id, placeName: recent[0].place.name } : null;
 
-  return <div id="top" className="travel-home">
-    <SiteHeader brandName={settings.siteName} brandSubtitle={settings.siteSubtitle} />
-    <main>
-    <section className={styles.cover} aria-labelledby="cover-title">
-      {cover && <Image className={styles.coverImage} src={cover.src} alt="" fill preload sizes="100vw" style={{ objectPosition: cover.position }} />}
-      <div className={`page-width ${styles.coverInner}`}>
-        <div className={styles.coverCopy}>
-          <h1 id="cover-title">两个人的<br /><span>旅行手记</span></h1>
-          <p>{placeCount ? `${placeCount} 个地点 · ${visitCount} 次出发${photoCount ? ` · ${photoCount} 张回忆` : ""}` : showSetup ? "一分钟布置你们的私人旅行空间。" : "记下第一次出发。"}</p>
-          <Link className={styles.coverAction} href={showSetup ? "/setup" : placeCount ? "/visited" : user ? "/admin/places/new" : "/visited"}>
-            {showSetup ? "开始布置空间" : placeCount ? "翻看足迹" : user ? "记录第一次旅行" : "翻开手记"} <span aria-hidden="true">↗</span>
+  const labels = getGroupLabels(settings);
+  const wishes = destinations.map(({ typesJson, seasonsJson, ...item }) => ({
+    ...item,
+    types: parseJsonArray(typesJson), seasons: parseJsonArray(seasonsJson),
+  }));
+  const photos: CoverPhoto[] = featured.slice(0, 4).map(({ src, label, href }) => ({ src, label, href }));
+  for (const visit of recent) {
+    if (photos.length === 4) break;
+    if (visit.src.includes("placeholder") || photos.some(item => item.src === visit.src)) continue;
+    photos.push({ label: visit.name, src: visit.src, href: visit.href, position: visit.position });
+  }
+  const covers = photos.length ? photos : await fallbackCover(destinations.find(item => !item.imagePath?.includes("placeholder")));
+  const firstStep = showSetup ? "/setup" : user ? "/admin/places/new" : "/login";
+  const firstAction = showSetup ? "开始布置空间" : user ? "记录第一次旅行" : "登录写手记";
+
+  return (
+    <div id="top" className="travel-home">
+      <SiteHeader brandName={settings.siteName} brandSubtitle={settings.siteSubtitle} />
+      <main>
+        <JournalCover photos={covers} startWithPhoto={featured.length > 0}>
+          <h1 id="cover-title">
+            两个人的<br />
+            <span>旅行手记</span>
+            <svg viewBox="0 0 66 62" fill="none" aria-hidden="true">
+              <path d="M31 53C21 38 3 32 6 16c2-11 19-8 26 7C37 9 52 0 58 11c6 12-9 28-27 42Z" />
+              <path d="M32 51C19 33 2 26 8 13M36 47c15-14 24-29 20-37" />
+            </svg>
+          </h1>
+          {placeCount ? (
+            <div className={styles.totals}>
+              <Link href="/visited"><Icon name="pin" />{placeCount} 个地点</Link>
+              <Link href="/visited#timeline"><Icon name="book" />{visitCount} 次到访</Link>
+              {photoCount ? <Link href={featured.length ? "#featured" : "/visited"}><Icon name="camera" />{photoCount} 张照片</Link>
+                : wishes.length > 0 && <a href="#destinations"><Icon name="heart" />{wishes.length} 个心愿</a>}
+            </div>
+          ) : <p className={styles.begin}>{showSetup ? "为两个人开一本旅行手记。" : "从第一次出发，写下我们的故事。"}</p>}
+          <Link className="button button-dark" href={placeCount ? "/visited" : firstStep}>
+            {placeCount ? "翻看足迹" : firstAction}<Icon name="arrow" size={20} />
           </Link>
-        </div>
-        {cover ? <Link className={styles.coverCredit} href={cover.href}><span>封面</span>{cover.label} ↗</Link> : null}
-      </div>
-    </section>
-    {user ? <HomeMemberPanel name={user.displayName} latestVisit={latestVisit} /> : null}
-    {recent.length > 0 && <section className={`page-width ${styles.section}`} id="recent-visits" aria-labelledby="recent-title">
-      <div className={styles.heading}><h2 id="recent-title">最近更新的手记</h2><Link href="/visited#timeline">按日期翻看 ↗</Link></div>
-      <div className={styles.recent}>{recent.map(visit => <Link className={styles.visit} key={visit.id} href={visit.href}>
-        <div className={styles.visitImage}><Image src={photoPreviewUrl(visit.image, 960)} alt="" fill
-          style={{ objectPosition: visit.position }} sizes="(max-width: 880px) 45vw, 23vw" /></div>
-        <div className={styles.visitText}><small>{getVisitDate(visit).label} · {visitGroupLabel(labels, visit.group)}</small>
-          <h3>{visit.place.name}</h3><p>{visit.title && visit.title !== visit.place.name ? visit.title : visit.place.region}</p></div>
-      </Link>)}</div>
-    </section>}
-    {featured.length > 0 && <section className={styles.featured} aria-labelledby="featured-title">
-      <div className="page-width"><div className={styles.heading}><h2 id="featured-title">精选相片</h2></div>
-        <PlacePhotoGallery placeName={settings.siteName} caption="首页精选" photos={featured} featured />
-      </div>
-    </section>}
-    <section className="editorial-wishlist page-width" id="destinations" aria-labelledby="wishlist-title">
-      <div className={styles.heading}><h2 id="wishlist-title">想去的地方</h2></div>
-      {wishes.length ? <DestinationExplorer destinations={wishes} /> : <div className="editorial-empty" data-testid="empty-destinations">
-        <p>还没有想去的地方。</p>
-        <Link href={user ? "/admin/destinations/new" : "/login?next=/admin/destinations/new"}>记下第一个目的地 ↗</Link>
-      </div>}
-    </section>
-    </main>
-    <footer className="editorial-footer page-width"><Link href="/">{settings.siteName}</Link><a href="#top">回到页首 ↑</a></footer>
-  </div>;
+        </JournalCover>
+        {user && <HomeMemberPanel name={user.displayName} latestVisit={recent[0]} />}
+        {recent.length > 0 && (
+          <section className={`page-width ${styles.section}`} id="recent-visits" aria-labelledby="recent-title">
+            <div className="journal-heading">
+              <h2 id="recent-title"><Icon name="book" />最近手记</h2>
+              <Link href="/visited#timeline">查看全部 <Icon name="arrow" /></Link>
+            </div>
+            <div className={styles.recent}>
+              {recent.map(visit => (
+                <Link className={styles.print} key={visit.id} href={visit.href}>
+                  <div className={styles.visitImage}>
+                    <Image src={photoPreviewUrl(visit.src, 960)} alt="" fill style={{ objectPosition: visit.position }}
+                      sizes="(max-width: 760px) 44vw, 23vw" />
+                  </div>
+                  <div className={styles.caption}>
+                    <h3>{visit.name}</h3>
+                    <time dateTime={visit.date.dateTime}>{visit.date.label}</time>
+                  </div>
+                  <p>{visit.subtitle} · {visitGroupLabel(labels, visit.group)}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        {featured.length > 0 && (
+          <section className={`page-width ${styles.section}`} id="featured" aria-labelledby="featured-title">
+            <div className="journal-heading"><h2 id="featured-title"><Icon name="camera" />精选相片</h2></div>
+            <PlacePhotoGallery placeName={settings.siteName} caption="首页精选" photos={featured} featured />
+          </section>
+        )}
+        <section className={`page-width ${styles.section}`} id="destinations" aria-labelledby="wishlist-title">
+          <div className="journal-heading">
+            <h2 id="wishlist-title"><Icon name="heart" />想去的地方</h2>
+            {user && wishes.length > 0 && <Link href="/admin/destinations/new"><Icon name="plus" />添加心愿</Link>}
+          </div>
+          {wishes.length ? <DestinationExplorer destinations={wishes} /> : (
+            <div className="journal-empty" data-testid="empty-destinations">
+              <p>还没有想去的地方。</p>
+              <Link href={showSetup ? "/setup" : user ? "/admin/destinations/new" : "/login?next=/admin/destinations/new"}>
+                {showSetup ? "先创建你们的空间" : "记下第一个目的地"} <Icon name="arrow" />
+              </Link>
+            </div>
+          )}
+        </section>
+      </main>
+      <SiteFooter name={settings.siteName} />
+    </div>
+  );
 }

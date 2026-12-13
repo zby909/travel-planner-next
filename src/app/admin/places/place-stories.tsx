@@ -26,7 +26,7 @@ export function PlaceAlbum({ placeId, visit, groupLabels, cover, usage, limits, 
     {status ? <p className="form-success" role="status">{status}</p> : null}
     <VisitNoteForm key={`${visit?.id ?? "new"}:${visit?.revision ?? 0}`} placeId={placeId} visit={visit} requestId={requestId} userId={userId} labels={groupLabels} />
     {visit ? <>
-      <div className="place-gallery-upload">
+      <div id="visit-album" className="place-gallery-upload">
         <h3>这次的相册</h3>
         <PhotoUploader placeId={placeId} visitId={visit.id} usage={usage} limits={limits} />
         <PhotoEditor placeId={placeId} visitId={visit.id} revision={visit.albumRevision} photos={visit.photos} cover={cover} />

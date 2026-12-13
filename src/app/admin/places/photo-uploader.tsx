@@ -1,11 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/icons";
 import { PHOTO_MAX_BYTES } from "@/lib/place-album-limits";
 
 const MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 type PendingPhoto = { file: File; requestId: string };
+
+// 临时预览只在本地解码，移出队列或离开页面立即释放地址。
+function UploadPreview({ file, busy, remove }: { file: File; busy: boolean; remove: () => void }) {
+  const preview = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (preview.current) preview.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return (
+    <li>
+      {/* 本地 File 通过对象地址直接预览，不经过服务端。 */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={preview} loading="lazy" decoding="async" alt={file.name} />
+      {!busy && <button type="button" onClick={remove} aria-label={`移出队列：${file.name}`}><Icon name="close" size={16} /></button>}
+    </li>
+  );
+}
 
 // 通过浏览器 XHR 上传单张照片，并显示实际网络发送进度。
 function sendPhoto(placeId: string, visitId: string, photo: PendingPhoto, onProgress: (value: number) => void,
@@ -61,12 +81,12 @@ export function PhotoUploader({ placeId, visitId, usage, limits }: {
 
   // 统一校验通过文件选择或拖拽加入的照片列表，并对常见的 iPhone HEIC 给出明确提示。
   function acceptFiles(selected: File[]) {
+    if (!selected.length) return;
     setError("");
     setPhase("");
     setPercent(0);
     setFinished(0);
     setRetry(false);
-    if (!selected.length) return;
     if (selected.length > remaining) {
       setFiles([]);
       setError(`这个地点还能添加 ${remaining} 张照片，请重新选择`);
@@ -79,6 +99,15 @@ export function PhotoUploader({ placeId, visitId, usage, limits }: {
     } else {
       setFiles(selected.map(file => ({ file, requestId: crypto.randomUUID() })));
     }
+  }
+
+  // 重试时保留剩余照片原来的请求编号，避免因响应丢失而重复上传。
+  function removePending(photo?: PendingPhoto) {
+    const next = photo ? files.filter(item => item !== photo) : [];
+    setFiles(next);
+    setPhase("");
+    setError("");
+    if (!next.length) setRetry(false);
   }
 
   // 依次提交选中的照片，更新当前文件进度，并在失败时保留剩余队列。
@@ -146,8 +175,15 @@ export function PhotoUploader({ placeId, visitId, usage, limits }: {
     {full ? <p className="muted-copy">地点相册已达上限，腾出空间后可以继续上传。</p> : null}
     {files.length ? <div className="photo-upload-queue">
       <span>已准备 {files.length} 张照片{files.length <= 3 ? `（${files.map(item => item.file.name).join("、")}）` : ""}</span>
-      {!busy ? <button type="button" className="admin-text-action" onClick={() => { setFiles([]); setRetry(false); setError(""); }}>清空</button> : null}
+      {!busy ? <button type="button" className="admin-text-action" onClick={() => removePending()}>清空</button> : null}
     </div> : null}
+    {files.length > 0 && (
+      <ul className="upload-previews" aria-label="待上传照片">
+        {files.map(photo => (
+          <UploadPreview key={photo.requestId} file={photo.file} busy={busy} remove={() => removePending(photo)} />
+        ))}
+      </ul>
+    )}
     {busy || percent > 0 ? <div className="photo-upload-progress">
       <div className="photo-upload-progress-meta">
         <span>{busy ? `第 ${finished + 1}/${files.length} 张：${current}` : "上传完成"}</span>

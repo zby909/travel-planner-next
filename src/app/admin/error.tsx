@@ -16,7 +16,6 @@ export default function AdminError({ error, retry }: { error: unknown; retry: ()
   return (
     <main>
       <div className="admin-page-heading">
-        <p className="eyebrow">EDITORIAL DESK · ERROR</p>
         <h1>页面暂时遇到问题</h1>
         <p>{message}</p>
       </div>

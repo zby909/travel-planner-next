@@ -7,6 +7,7 @@ import { requireEditor } from "@/lib/auth";
 import { isSupportedCurrency } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { visitFormData } from "@/lib/visit-input";
+import { savePlaceStoryAction } from "./places/story-actions";
 
 export type FormState = { error: string };
 
@@ -50,6 +51,25 @@ function optionalCoordinate(form: FormData, key: string, min: number, max: numbe
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(`${key} 坐标超出有效范围`);
   return value;
 }
+
+// 新建和修改地点必须使用相同的经纬度范围与字段长度。
+function placeFormData(form: FormData) {
+  const latitude = optionalCoordinate(form, "latitude", -90, 90);
+  const longitude = optionalCoordinate(form, "longitude", -180, 180);
+  if ((latitude === null) !== (longitude === null)) throw new Error("经纬度必须同时填写");
+  return {
+    name: stringField(form, "name", 100, true),
+    region: stringField(form, "region", 160, true),
+    country: stringField(form, "country", 80) || null,
+    province: stringField(form, "province", 80) || null,
+    city: stringField(form, "city", 100) || null,
+    latitude,
+    longitude,
+    mapNote: stringField(form, "mapNote", 1200) || null,
+  };
+}
+
+// 将服务端校验结果返回给原表单。
 function errorState(error: unknown): FormState {
   return { error: error instanceof Error ? error.message : "操作失败，请稍后重试" };
 }
@@ -208,33 +228,27 @@ export async function createDestinationAction(_state: FormState, form: FormData)
   redirect(`/admin/destinations/${encodeURIComponent(id)}?created=1`);
 }
 
-// 一次保存地点与首次到访，后续到访从已有地点添加。
+// 复用到访编辑器的校验、重试和刷新逻辑，快捷入口只允许追加。
 export async function createPlaceAction(_state: FormState, form: FormData): Promise<FormState> {
+  if (form.get("placeId")) {
+    form.delete("visitId");
+    const result = await savePlaceStoryAction(_state, form);
+    if (!result.visitId) return result;
+    const placeId = String(form.get("placeId")).trim();
+    const query = new URLSearchParams({ visit: result.visitId, noteSaved: "1" });
+    redirect(`/admin/places/${encodeURIComponent(placeId)}?${query}#place-journal`);
+  }
   const actor = await requireEditor();
   let id = "";
   try {
     const visit = visitFormData(form);
-    const latitude = optionalCoordinate(form, "latitude", -90, 90);
-    const longitude = optionalCoordinate(form, "longitude", -180, 180);
-    if ((latitude === null) !== (longitude === null)) throw new Error("经纬度必须同时填写");
-    const name = stringField(form, "name", 100, true);
-    const region = stringField(form, "region", 160, true);
     id = randomUUID();
-    const data = {
-      id,
-      name,
-      region,
-      image: "images/place-placeholder.svg",
-      latitude,
-      longitude,
-      country: stringField(form, "country", 80) || null,
-      province: stringField(form, "province", 80) || null,
-      city: stringField(form, "city", 100) || null,
-      mapNote: stringField(form, "mapNote", 1200) || null,
-    };
+    const data = { id, image: "images/place-placeholder.svg", ...placeFormData(form) };
+    const { name, region } = data;
     await prisma.$transaction(async tx => {
-      if (await tx.visitedPlace.findFirst({ where: { name, region }, select: { id: true } })) {
-        throw Error("这个地点已经记录过，请在原地点下添加一次到访");
+      const existing = await tx.visitedPlace.findFirst({ where: { name, region }, select: { isArchived: true } });
+      if (existing) {
+        throw Error(existing.isArchived ? "地点已归档，请先在足迹列表恢复展示。" : "这个地点已经记录过，请在上方选择已有地点。");
       }
       const latest = await tx.visitedPlace.aggregate({ _max: { sortOrder: true } });
       await tx.visitedPlace.create({ data: {
@@ -294,21 +308,8 @@ export async function savePlaceAction(_state: FormState, form: FormData): Promis
   let id: string;
   try {
     id = stringField(form, "id", 64, true);
-    const latitude = optionalCoordinate(form, "latitude", -90, 90);
-    const longitude = optionalCoordinate(form, "longitude", -180, 180);
-    if ((latitude === null) !== (longitude === null)) throw new Error("经纬度必须同时填写");
-    const name = stringField(form, "name", 100, true);
-    const region = stringField(form, "region", 160, true);
-    const data = {
-      name,
-      region,
-      country: stringField(form, "country", 80) || null,
-      province: stringField(form, "province", 80) || null,
-      city: stringField(form, "city", 100) || null,
-      latitude,
-      longitude,
-      mapNote: stringField(form, "mapNote", 1200) || null,
-    };
+    const data = placeFormData(form);
+    const { name, region } = data;
     await prisma.$transaction(async (tx) => {
       const original = await tx.visitedPlace.findUnique({ where: { id }, select: { name: true, region: true } });
       if (!original) throw new Error("足迹地点不存在");

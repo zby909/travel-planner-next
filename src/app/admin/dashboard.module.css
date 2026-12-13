@@ -1,0 +1,60 @@
+.welcome {
+  padding: clamp(28px, 3vw, 48px);
+  border: 1px solid #e4dfd0;
+  border-radius: 20px;
+  background: linear-gradient(90deg, #fff4e3 5%, #fff4e3e8 33%, transparent 67%),
+    url("/images/lakeside-journal.webp") center 68% / cover;
+}
+.welcome > p { margin: 0 0 6px; font-size: 13px; color: var(--rust); font-weight: 600; }
+.welcome h1 { margin: 0; font: 400 clamp(35px, 3.5vw, 52px)/1.35 var(--brush); }
+.welcome h1 span { display: inline-block; max-width: min(45%, 9em); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; vertical-align: bottom; }
+.totals, .actions { display: flex; flex-wrap: wrap; align-items: center; }
+.totals { gap: 6px 18px; margin-top: 10px; font-size: 14px; }
+.totals a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.actions { margin-top: 24px; gap: 10px; }
+.actions a { padding-inline: 18px; }
+.actions a:not(:first-child) { color: var(--dark); background: var(--paper-card); border-color: #bcc4b6; }
+.actions a:not(:first-child):hover { background: #ebf3e8; }
+.recent { margin-block: 36px; }
+.sectionTitle, .sectionTitle a { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sectionTitle h2 { font: 600 24px var(--serif); margin: 0; }
+.sectionTitle a { font-size: 14px; color: var(--green); padding-block: 6px; }
+.covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(14px, 1.55vw, 26px); margin-top: 16px; }
+.covers a { min-width: 0; }
+.covers img { width: 100%; height: auto; object-fit: cover; aspect-ratio: 1.53; border-radius: 12px; transition: transform .25s; }
+.covers a:hover img { transform: translateY(-4px); }
+.covers strong, .covers span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.covers strong { font: 600 19px/1.5 var(--serif); margin: 10px 0 2px; }
+.covers span { color: var(--muted); font-size: 13px; }
+.notes { margin-top: 32px; }
+.notes > a, .notes details { border-top: 1px solid var(--line); }
+.notes > a, .notes summary, .pending a { padding: 16px 0; cursor: pointer; }
+.notes > a, .pending a { display: flex; gap: 12px; align-items: center; }
+.notes > a svg:last-child, .pending span { margin-left: auto; flex: none; color: var(--rust); }
+.notes a:hover, .notes summary:hover { color: var(--rust); }
+.notes small { margin-left: 10px; color: var(--muted); }
+.pending { max-height: 280px; overflow-y: auto; padding-right: 12px; }
+.pending a, .history li { padding: 12px 0; border-top: 1px dashed var(--line); font-size: 14px; gap: 8px; }
+.history { margin: 0; list-style: none; padding: 0; }
+.history li { display: grid; grid-template-columns: 1fr 2fr auto; }
+.history span, .history time { font-size: 13px; color: var(--muted); }
+@media (min-width: 851px) and (max-width: 1100px), (max-width: 750px) {
+  .welcome { background-position: 65% center; background-image: linear-gradient(90deg, #fff4e3 5%, #fff4e3ce 47%, transparent 90%), url("/images/lakeside-journal.webp"); }
+  .covers { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 560px) {
+  .welcome { background-size: cover, auto 180px; background-position: center, 83% 0; background-repeat: no-repeat; background-color: #fff4e3; background-image: linear-gradient(0deg, #fff4e3 calc(100% - 180px), transparent calc(100% - 115px)), url("/images/lakeside-journal.webp"); padding: 146px 16px 18px; border-radius: 14px; }
+  .welcome > p { display: inline-block; padding: 2px 6px; background: #fff4e3; border-radius: 6px; font-size: 12px; margin-left: -5px; }
+  .welcome h1 { font-size: clamp(26px, 7.8vw, 34px); }
+  .totals { font-size: 12px; gap: 6px 13px; margin-top: 6px; }
+  .actions { margin-top: 16px; gap: 6px; }
+  .actions a { padding: 0 4px; flex: 1; min-height: 42px; gap: 5px; font-size: 13px; }
+  .actions svg { width: 15px; }
+  .recent { margin-block: 26px; }
+  .covers strong { font-size: 17px; margin-top: 7px; }
+  .covers span { font-size: 12px; }
+  .history li { grid-template-columns: 1fr; }
+}
+@media (max-width: 355px) {
+  .actions svg { display: none; }
+}

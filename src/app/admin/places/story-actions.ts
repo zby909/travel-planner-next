@@ -40,8 +40,9 @@ export async function savePlaceStoryAction(_state: StoryFormState, form: FormDat
     if (!placeId) throw Error("请选择要记录的地点");
     const data = visitFormData(form);
     const saved = await prisma.$transaction(async tx => {
-      const place = await tx.visitedPlace.findUnique({ where: { id: placeId }, select: { id: true, name: true } });
+      const place = await tx.visitedPlace.findUnique({ where: { id: placeId }, select: { id: true, name: true, isArchived: true } });
       if (!place) throw Error("地点不存在");
+      if (!id && place.isArchived) throw Error("地点已归档，请先恢复展示再添加到访。");
       let visit;
       let isRetry = false;
       if (id) {

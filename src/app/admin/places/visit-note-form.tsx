@@ -2,7 +2,8 @@
 
 import { useActionState, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
-import { VISIT_GROUPS, type VisitGroupLabels } from "@/lib/place-visits";
+import { VisitFields } from "@/components/visit-fields";
+import type { VisitGroupLabels } from "@/lib/place-visits";
 import { savePlaceStoryAction, type StoryFormState } from "./story-actions";
 import { useEditorReady, useVisitDraft } from "./use-visit-draft";
 
@@ -64,21 +65,12 @@ export function VisitNoteForm({ placeId, visit, requestId, userId, labels }: {
       <input type="hidden" name="requestId" value={creationId} />
       <input type="hidden" name="revision" value={state.revision ?? visit?.revision ?? 0} />
       <fieldset className="visit-note-fields" disabled={!ready || pending}>
-      <div className="admin-form-grid">
-        <label>到访日期<input type="date" name="happenedAt" value={fields.happenedAt} onChange={update} /></label>
-        <label>同行人<select name="group" value={fields.group} onChange={update}>
-          {VISIT_GROUPS.map(group => <option key={group} value={group}>{labels[group]}</option>)}
-          <option value="">待补充</option>
-        </select></label>
-        <label>日期说明（可选）<input name="whenLabel" maxLength={240} value={fields.whenLabel} onChange={update} placeholder="例如：2026 年秋天" /></label>
-        <label>手记标题（可选）<input name="title" maxLength={150} value={fields.title} onChange={update} /></label>
-      </div>
-      <label>手记<textarea name="content" rows={6} maxLength={20000} value={fields.content} onChange={update} placeholder="写下这次旅行最想记住的事" /></label>
-      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-      <div className="admin-save-row">
-        <button type="submit" className="button button-dark" disabled={pending}>{pending ? "保存中…" : "保存到访记录"}</button>
-        {draft.dirty ? <small role="status">{draft.stored ? "草稿已保存在此标签页" : "还有未保存的修改"}</small> : null}
-      </div>
+        <VisitFields labels={labels} values={fields} onChange={update} />
+        {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+        <div className="admin-save-row">
+          <button type="submit" className="button button-dark" disabled={pending}>{pending ? "保存中…" : "保存到访记录"}</button>
+          {draft.dirty ? <small role="status">{draft.stored ? "草稿已保存在此标签页" : "还有未保存的修改"}</small> : null}
+        </div>
       </fieldset>
     </form>
   </>;

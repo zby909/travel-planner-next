@@ -1,0 +1,21 @@
+.auth-screen { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 1fr); }
+.auth-landscape { position: relative; background: #fff0df; padding: clamp(28px, 4.8vw, 80px); }
+.auth-landscape img { object-fit: cover; object-position: 52% 60%; }
+.auth-landscape .brand { position: relative; }
+.auth-card { width: min(100% - 88px, 480px); margin: auto; padding: 52px 0; }
+.auth-card:has(.login-form) { max-width: 390px; }
+.auth-card h1 { margin: 0 0 18px; font: 400 clamp(36px, 4.2vw, 58px)/1.24 var(--brush); text-wrap: balance; }
+.auth-card .invite-title { font: 600 clamp(28px, 3vw, 40px)/1.4 var(--serif); }
+.auth-card .muted-copy { margin: 0; font-size: 14px; }
+.auth-card .admin-form { margin-block: 28px; }
+.auth-card .admin-form .button { margin-top: 5px; min-height: 50px; font-size: 15px; }
+.auth-card .source-link { color: var(--rust); display: inline-flex; gap: 8px; align-items: center; font-size: 14px; }
+.auth-card > .button { margin-top: 25px; }
+@media (max-width: 760px) {
+  .auth-screen { display: block; }
+  .auth-landscape { height: clamp(160px, 30svh, 300px); padding: 22px; }
+  .auth-landscape img { object-position: 50% 62%; }
+  .auth-landscape .brand { padding: 5px 15px 5px 9px; background: #fff9edec; border-radius: 30px; }
+  .auth-card { width: min(100% - 44px, 490px); padding: 32px 0 48px; }
+  .auth-card .admin-form { margin-block: 22px; }
+}

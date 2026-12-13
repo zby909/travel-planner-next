@@ -20,13 +20,13 @@ export function SetupForm() {
       </div>
       <label>空间隐私模式
         <select name="visibility" defaultValue="PRIVATE">
-          <option value="PRIVATE">仅我们两个人可见 · 需要登录（推荐）</option>
-          <option value="PUBLIC">公开展示 · 可直接分享给亲友浏览</option>
+          <option value="PRIVATE">仅我们两人可见</option>
+          <option value="PUBLIC">公开展示手记和照片</option>
         </select>
-        <small>随时可以在后台的「站点设置」中切换。</small>
+        <small>可以随时在「站点设置」中切换。</small>
       </label>
+      <label>管理员登录账号<input name="username" type="text" autoCapitalize="none" autoComplete="username" required minLength={3} maxLength={40} placeholder="例如 owner" /></label>
       <div className="admin-form-grid">
-        <label>管理员登录账号<input name="username" type="text" autoCapitalize="none" autoComplete="username" required minLength={3} maxLength={40} placeholder="例如 owner" /></label>
         <label>登录密码（至少 12 位）<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
         <label>确认密码<input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
       </div>

@@ -11,18 +11,19 @@ A self-hosted travel archive for two people. Each place has a chronological page
 - First-run web onboarding at `/setup` and one-time 24-hour partner invite links (`/invite/[token]`) — no CLI required to get started.
 - Built-in offline map preset search (countries, provinces, cities, and coordinates) to light up the footprints map without looking up coordinates manually.
 - A shared travel space with two separate member accounts.
-- A cinematic home page, lightweight destination wishlist, visited-place map, and chronological timeline.
+- An illustrated cover with optional featured photos, recent journals, a destination wishlist, a map and a timeline.
+- Start a new place or add a return visit at `/admin/places/new`. Choosing an existing place keeps the text already entered and creates an independent journal and album.
 - Trip plans with dates, budgets, and external guide links (blogs, Notion, Xiaohongshu, or self-hosted guides).
 - Lightweight trip costs with add/edit/delete and recalculated totals for food, accommodation, transport, and other.
 - Reversible destination/place archiving with consistent page, timeline, note, and media visibility.
 - Reference-aware media cleanup that preserves shared photos and archived records.
 - Administrator-only ZIP export and verified restore on a blank instance, including older schema upgrades.
-- Photos upload individually with progress and retry controls. The default limits of 120 photos and 24 MiB per place can be adjusted in site settings. Each input image can be up to 20 MiB.
+- Preview and remove files locally before uploading. Photos upload individually with progress and retry controls. The default limits of 120 photos and 24 MiB per place can be adjusted in site settings. Each input image can be up to 20 MiB.
 - Albums preserve image proportions, support captions and reordering, and provide homepage selections and cover focal points.
 - Journals keep optional tab-local drafts and check revisions when saving. Deleted visits can be restored from the trash.
 - Completed trips can be recorded as place visits with dates and companions.
 - Photo processing that converts uploads to WebP and strips EXIF/GPS metadata.
-- Public or members-only site visibility.
+- The setup form preselects members-only visibility. Instances bootstrapped without a visibility setting retain the public default.
 - AI-assisted data import through a scoped API token, travelctl, and an Agent Skill.
 - Docker deployment with persistent SQLite data and photo storage.
 

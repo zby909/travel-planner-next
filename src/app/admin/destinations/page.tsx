@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { getDestinationCoverUrl, photoPreviewUrl } from "@/lib/media";
 import Link from "next/link";
 import { formatMoney, parseJsonArray } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +30,8 @@ export default async function AdminDestinations({ searchParams }: { searchParams
         ];
         return (
         <Link key={item.id} href={`/admin/destinations/${encodeURIComponent(item.id)}`} className="admin-list-item">
+          <Image className="record-thumb" src={photoPreviewUrl(getDestinationCoverUrl(item.id, item.imagePath), 320)}
+            unoptimized alt="" width={68} height={56} />
           <div>
             <strong>{item.title}</strong>
             <span>{[item.subtitle, item.months].filter(Boolean).join(" · ")}</span>

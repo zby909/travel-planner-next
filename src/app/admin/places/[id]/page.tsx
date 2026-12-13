@@ -60,6 +60,7 @@ export default async function AdminPlaceEdit({ params, searchParams }: Props) {
     {query.purged === "1" ? <p className="form-success" role="status">回收站中的到访已彻底删除。</p> : null}
     <div className="admin-links">
       {data.isArchived ? null : <Link href={publicHref}>查看地点详情 ↗</Link>}
+      {visit && <a href="#visit-album">本次相册 ↓</a>}
       <a href="#place-info">地点与地图设置 ↓</a>
     </div>
     <p className={`memory-visibility-notice memory-visibility-${settings.visibility.toLowerCase()}`}>
@@ -69,7 +70,7 @@ export default async function AdminPlaceEdit({ params, searchParams }: Props) {
     <div className="place-editor-layout">
       <nav className="admin-panel place-visit-nav" aria-label="历次到访">
         <h2>历次到访</h2>
-        <Link className="button button-dark" href={`${editHref}?visit=new#place-journal`}>＋ 添加一次到访</Link>
+        {!data.isArchived && <Link className="button button-dark" href={`${editHref}?visit=new#place-journal`}>＋ 添加一次到访</Link>}
         {visits.length ? <ol>
           {visits.map(item => <li key={item.id}>
             <Link href={`${editHref}?visit=${encodeURIComponent(item.id)}#place-journal`} aria-current={visit?.id === item.id ? "page" : undefined}>

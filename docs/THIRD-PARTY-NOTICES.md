@@ -4,6 +4,10 @@ The root [MIT License](../LICENSE) applies to original Travel Journal for Two so
 
 ## Known assets requiring separate treatment
 
+### Ma Shan Zheng
+
+The handwritten headings use a locally hosted [WOFF2 subset](../public/journal-brush.woff2) of [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng). Copyright 2018 The Ma Shan Zheng Project Authors. The [SIL Open Font License 1.1](../public/LICENSE-MaShanZheng.txt) accompanies the font. The subset covers fixed headings and falls back to local fonts for other text.
+
 ### Apache ECharts
 
 - File: `public/maps/echarts.min.js`

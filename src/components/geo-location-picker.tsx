@@ -52,8 +52,8 @@ export function GeoLocationPicker({
   return (
     <div className={styles.picker}>
       <div className={styles.header}>
-        <strong>快速点亮足迹地图（可选）</strong>
-        <span>输入城市、省份或国家，自动填充标准地图区域和坐标</span>
+        <strong>地图位置（可选）</strong>
+        <span>选择城市、省份或国家，自动填好坐标</span>
       </div>
       <div className={styles.searchRow}>
         <input
@@ -66,7 +66,7 @@ export function GeoLocationPicker({
       </div>
       {query.trim() ? (
         suggestions.length > 0 ? (
-          <div className={styles.suggestions} role="listbox" aria-label="匹配的地图位置">
+          <div className={styles.suggestions} role="group" aria-label="匹配的地图位置">
             {suggestions.map(preset => (
               <button
                 type="button"
@@ -80,7 +80,7 @@ export function GeoLocationPicker({
             ))}
           </div>
         ) : (
-          <span className="muted-copy">未找到预设地名；可在下方展开手动填写坐标。</span>
+          <span className="muted-copy">未找到预设地名，可在下方手动填写坐标。</span>
         )
       ) : null}
       {hasLocation || locationSummary ? (
@@ -93,5 +93,33 @@ export function GeoLocationPicker({
         </div>
       ) : null}
     </div>
+  );
+}
+
+// 手动调整地图数据，与离线定位共用受控值，清除预设后仍能逐项填写。
+export function GeoFields({ value, onChange, note = "" }: {
+  value: GeoValues;
+  onChange: (value: GeoValues) => void;
+  note?: string;
+}) {
+  // 与预设联动，提交时仅传递最终确认的坐标。
+  function field(name: keyof GeoValues) {
+    return {
+      name,
+      value: value[name],
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [name]: event.target.value }),
+    };
+  }
+  return (
+    <>
+      <div className="admin-form-grid">
+        <label>国家（地图用）<input maxLength={80} {...field("country")} /></label>
+        <label>省份 / 州（地图用）<input maxLength={80} {...field("province")} /></label>
+        <label>城市（地图用）<input maxLength={100} {...field("city")} /></label>
+        <label>纬度（可选）<input type="number" min={-90} max={90} step="any" {...field("latitude")} /></label>
+        <label>经度（可选）<input type="number" min={-180} max={180} step="any" {...field("longitude")} /></label>
+      </div>
+      <label>地图说明<textarea name="mapNote" rows={3} maxLength={1200} defaultValue={note} /></label>
+    </>
   );
 }

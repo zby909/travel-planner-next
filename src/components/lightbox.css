@@ -1,0 +1,70 @@
+.preview-cover {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 40px;
+  gap: 5px;
+  padding: 8px 12px;
+  border: 1px solid #fff7;
+  border-radius: 34px;
+  background: #162f29b8;
+  color: white;
+  font-size: 13px;
+}
+.preview-cover:hover { background: var(--dark); }
+
+.cinematic-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 44px);
+  background: #0d1c19f7;
+  color: #fffdf5;
+}
+.cinematic-lightbox {
+  display: flex;
+  flex-direction: column;
+  width: min(1280px, 100%);
+  min-width: 0;
+  height: 100%;
+  max-height: calc(100dvh - clamp(24px, 6vw, 88px));
+}
+.cinematic-lightbox-top, .cinematic-lightbox-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cinematic-lightbox-top { margin-bottom: 16px; }
+.cinematic-lightbox-top h2 { margin: 0; font: 500 clamp(17px, 2vw, 24px)/1.5 var(--serif); max-height: 16dvh; overflow-y: auto; }
+.cinematic-lightbox-close, .cinematic-lightbox-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid #ffffff60;
+  background: #1a2d28a3;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  line-height: 1;
+  font-size: 26px;
+}
+.cinematic-lightbox-close:hover, .cinematic-lightbox-arrow:hover { background: #456558; }
+.cinematic-lightbox-stage { position: relative; flex: 1; min-height: 0; touch-action: pan-y pinch-zoom; }
+.cinematic-lightbox-stage img { object-fit: contain; }
+.cinematic-lightbox-arrow { position: absolute; top: 50%; transform: translateY(-50%); font: 32px/1 Georgia, serif; }
+.cinematic-lightbox-arrow.is-prev { left: 0; }
+.cinematic-lightbox-arrow.is-next { right: 0; }
+.cinematic-lightbox-caption { margin: 12px auto 0; max-height: 16dvh; overflow: auto; white-space: pre-wrap; font-size: 14px; }
+.cinematic-lightbox-bottom { margin-top: 14px; }
+.cinematic-lightbox-bottom > span { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+.cinematic-lightbox-filmstrip { display: flex; gap: 7px; }
+.cinematic-lightbox-filmstrip button { position: relative; width: clamp(36px, 10vw, 66px); height: clamp(32px, 8vw, 46px); padding: 0; border: 2px solid transparent; opacity: .55; background: transparent; }
+.cinematic-lightbox-filmstrip img { object-fit: cover; }
+.cinematic-lightbox-filmstrip button.is-current { opacity: 1; border-color: #efbe86; }
+.cinematic-lightbox-filmstrip button:hover { opacity: 1; }
+@media (max-width: 520px) {
+  .cinematic-lightbox-arrow { width: 36px; height: 36px; font-size: 26px; }
+  .cinematic-lightbox-filmstrip { gap: 4px; }
+}

@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/admin/actions";
 import { createDestinationAction, createPlaceAction, saveDestinationAction, savePlaceAction, saveSiteSettingsAction } from "@/app/admin/actions";
-import { GeoLocationPicker, type GeoValues } from "@/components/geo-location-picker";
+import { VisitFields } from "@/components/visit-fields";
+import { GeoFields, GeoLocationPicker, type GeoValues } from "@/components/geo-location-picker";
 import { PreservingForm } from "@/components/preserving-form";
 import { SUPPORTED_CURRENCY_OPTIONS } from "@/lib/money";
 import type { GroupLabels, SiteSettings } from "@/lib/site-settings";
@@ -162,14 +163,7 @@ export function PlaceEditForm({ data }: { data: { id: string; name: string; regi
         <Field name="region" label="国家 / 省份" value={data.region} required />
       </div>
       <GeoLocationPicker value={geo} onChange={setGeo} />
-      <div className="admin-form-grid">
-        <label>国家（地图用）<input name="country" value={geo.country} onChange={event => setGeo(prev => ({ ...prev, country: event.target.value }))} /></label>
-        <label>省份 / 州（地图用）<input name="province" value={geo.province} onChange={event => setGeo(prev => ({ ...prev, province: event.target.value }))} /></label>
-        <label>城市（地图用）<input name="city" value={geo.city} onChange={event => setGeo(prev => ({ ...prev, city: event.target.value }))} /></label>
-        <label>纬度（可选）<input name="latitude" type="number" step="any" value={geo.latitude} onChange={event => setGeo(prev => ({ ...prev, latitude: event.target.value }))} /></label>
-        <label>经度（可选）<input name="longitude" type="number" step="any" value={geo.longitude} onChange={event => setGeo(prev => ({ ...prev, longitude: event.target.value }))} /></label>
-      </div>
-      <label>地图说明<textarea name="mapNote" rows={3} defaultValue={data.mapNote ?? ""} /></label>
+      <GeoFields value={geo} onChange={setGeo} note={data.mapNote ?? ""} />
       <Feedback error={state.error} pending={pending} submitText="保存足迹修改" />
     </PreservingForm>
   );
@@ -208,51 +202,68 @@ export function DestinationCreateForm() {
   </PreservingForm>;
 }
 
-// 新建地点时记录首次到访，并通过离线地理搜索一键填充坐标，保存后即可上传照片。
-export function PlaceCreateForm({ groupLabels }: { groupLabels: GroupLabels }) {
+type PlaceCreateProps = {
+  groupLabels: GroupLabels;
+  places: { id: string; name: string; region: string }[];
+  requestId: string;
+};
+
+// 切换到重访时保留已写的手记，停用新地点的表单控件以免误改原有坐标。
+export function PlaceCreateForm({ groupLabels, places, requestId }: PlaceCreateProps) {
   const [state, action, pending] = useActionState(createPlaceAction, INITIAL);
+  const [visitId] = useState(requestId);
+  const [placeId, setPlaceId] = useState("");
   const [name, setName] = useState("");
   const [region, setRegion] = useState("");
   const [geo, setGeo] = useState<GeoValues>({ country: "", province: "", city: "", latitude: "", longitude: "" });
+  const matches = name.trim() ? places.filter(place => place.name === name.trim()) : [];
   return <PreservingForm action={action} className="admin-form place-create-form">
+    <input type="hidden" name="requestId" value={visitId} />
     <section className="admin-panel">
       <h2>去过哪里？</h2>
-      <div className="admin-form-grid">
-        <label>地点名称<input name="name" required value={name} onChange={event => setName(event.target.value)} placeholder="例如：京都" /></label>
-        <label>国家 / 地区<input name="region" required value={region} onChange={event => setRegion(event.target.value)} placeholder="例如：日本 · 关西" /></label>
-      </div>
-      <GeoLocationPicker
-        value={geo}
-        onChange={setGeo}
-        onPickPreset={preset => {
-          if (!name.trim()) setName(preset.label);
-          if (!region.trim()) setRegion(preset.region);
-        }}
-      />
+      {places.length > 0 && (
+        <label>选择地点
+          <select name="placeId" value={placeId} onChange={event => setPlaceId(event.target.value)}>
+            <option value="">＋ 第一次去的地方</option>
+            <optgroup label="重访已有地点">
+              {places.map(place => <option key={place.id} value={place.id}>{place.name} · {place.region}</option>)}
+            </optgroup>
+          </select>
+        </label>
+      )}
+      <fieldset hidden={!!placeId} disabled={!!placeId} className="new-location-fields">
+        <div className="admin-form-grid">
+          <label>地点名称<input name="name" required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="例如：京都" /></label>
+          <label>国家 / 地区<input name="region" required maxLength={160} value={region} onChange={event => setRegion(event.target.value)} placeholder="例如：日本 · 关西" /></label>
+        </div>
+        {matches.map(place => (
+          <button type="button" key={place.id} className="revisit-suggestion" onClick={() => setPlaceId(place.id)}>
+            再去 {place.name} · {place.region}？添加一次到访 →
+          </button>
+        ))}
+        <GeoLocationPicker
+          value={geo}
+          onChange={setGeo}
+          onPickPreset={preset => {
+            if (!name.trim()) setName(preset.label);
+            if (!region.trim()) setRegion(preset.region);
+          }}
+        />
+      </fieldset>
     </section>
     <section className="admin-panel">
-      <h2>首次到访</h2>
-      <div className="admin-form-grid">
-        <label>同行人<select name="group" defaultValue="both"><option value="both">{groupLabels.both}</option><option value="mine">{groupLabels.mine}</option><option value="her">{groupLabels.her}</option><option value="">待补充</option></select></label>
-        <label>到访日期<input type="date" name="happenedAt" /></label>
-        <Field name="whenLabel" label="日期说明（可选）" placeholder="例如：2026 年秋天" />
-      </div>
-      <label>手记<textarea name="content" maxLength={20000} rows={5} placeholder="写下这次旅行最想记住的事" /></label>
+      <h2>{placeId ? "再次到访" : "首次到访"}</h2>
+      <VisitFields labels={groupLabels} />
     </section>
-    <details className="admin-disclosure">
-      <summary>精确坐标与地图说明（可选，支持手动微调）</summary>
-      <section className="admin-panel">
-        <div className="admin-form-grid">
-          <label>国家（地图用）<input name="country" value={geo.country} onChange={event => setGeo(prev => ({ ...prev, country: event.target.value }))} /></label>
-          <label>省份 / 州（地图用）<input name="province" value={geo.province} onChange={event => setGeo(prev => ({ ...prev, province: event.target.value }))} /></label>
-          <label>城市（地图用）<input name="city" value={geo.city} onChange={event => setGeo(prev => ({ ...prev, city: event.target.value }))} /></label>
-          <label>纬度<input name="latitude" type="number" step="any" value={geo.latitude} onChange={event => setGeo(prev => ({ ...prev, latitude: event.target.value }))} /></label>
-          <label>经度<input name="longitude" type="number" step="any" value={geo.longitude} onChange={event => setGeo(prev => ({ ...prev, longitude: event.target.value }))} /></label>
-        </div>
-        <label>地图说明<textarea name="mapNote" rows={3} /></label>
-      </section>
-    </details>
-    <Feedback error={state.error} pending={pending} submitText="保存这个去过的地方" />
+    <fieldset className="new-location-fields" hidden={!!placeId} disabled={!!placeId}>
+      <details className="admin-disclosure">
+        <summary>精确坐标与地图说明（可选）</summary>
+        <section className="admin-panel">
+          <GeoFields value={geo} onChange={setGeo} />
+        </section>
+      </details>
+    </fieldset>
+    <Feedback error={state.error} pending={pending} submitText={placeId ? "保存这次到访" : "保存这个去过的地方"} />
   </PreservingForm>;
 }
 

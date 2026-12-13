@@ -42,6 +42,13 @@ scripts/          Database, test and release helpers
 docs/             User, deployment and contributor documentation
 ~~~
 
+## Journal UI
+
+- `src/lib/journal.ts` supplies recent visits to the homepage and editor, with a single image per visit. Both pages link to the specific visit, including when the same place appears more than once.
+- `src/components/visit-fields.tsx` defines the shared date and companion inputs for new visits, existing journals and plan conversion. The server parses these inputs in `src/lib/visit-input.ts`.
+- `src/app/globals.css` holds the shared palette, typography and public navigation. Page layouts have local stylesheets. The editor and onboarding routes share `src/components/forms.css`.
+- The cover and sign-in illustrations are bundled under `public/images`. Keep personal photos behind the media routes. The local brush font is a subset for fixed headings. See [the font notice](THIRD-PARTY-NOTICES.md#ma-shan-zheng) when updating it.
+
 ## Data model notes
 
 - SQLite is the source of truth for travel content, accounts, settings, audit records and media metadata.

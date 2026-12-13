@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { coverPosition, getPlaceImageUrl, photoPreviewUrl } from "@/lib/media";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireEditor } from "@/lib/auth";
@@ -39,6 +41,8 @@ export default async function AdminPlaces({ searchParams }: { searchParams: Prom
       const latest = latestPlaceVisit(place.visits);
       const groups = placeVisitGroups(place.visits).map(group => groupLabels[group]);
       return <Link className="admin-list-item" href={`/admin/places/${encodeURIComponent(place.id)}`} key={place.id}>
+        <Image className="record-thumb" src={photoPreviewUrl(getPlaceImageUrl(place.image), 320)} unoptimized
+          alt="" width={68} height={56} style={{ objectPosition: coverPosition(place) }} />
         <div><strong>{place.name}</strong><span>{[place.region, ...groups].join(" · ")}</span></div>
         <div><span>{place.visits.length} 次到访{latest ? ` · ${getVisitDate(latest).label}` : ""}</span><span>管理到访 ↗</span></div>
       </Link>

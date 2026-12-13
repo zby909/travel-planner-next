@@ -34,9 +34,14 @@ export async function verifyPhotoUpload({ page, host, placeId, prisma }) {
       await route.continue();
     }
   });
-  await page.locator('.photo-upload input[type="file"]').setInputFiles({
-    name: "progress-test.png", mimeType: "image/png", buffer: photo,
-  });
+  await page.locator('.photo-upload input[type="file"]').setInputFiles([
+    { name: "progress-test.png", mimeType: "image/png", buffer: photo },
+    { name: "skip.png", mimeType: "image/png", buffer: photo },
+  ]);
+  const queue = page.getByRole("list", { name: "待上传照片" });
+  await queue.getByRole("button", { name: "移出队列：skip.png" }).click();
+  assert.equal(await queue.locator("img").count(), 1, "Removing a queued image changed other selections");
+  assert.equal(await queue.locator("img").getAttribute("alt"), "progress-test.png");
   await page.getByRole("button", { name: "开始上传照片" }).click();
   await page.locator(".photo-upload .form-error").waitFor({ timeout: 15000 });
   assert.equal(await prisma.travelPhoto.count({ where: { memory: { placeId } } }), 0,

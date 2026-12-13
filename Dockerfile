@@ -35,10 +35,18 @@ COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/LICENSE ./
 COPY --from=builder --chown=nextjs:nodejs /app/docs/THIRD-PARTY-NOTICES.md ./docs/THIRD-PARTY-NOTICES.md
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
-# Copy only common map assets and generic placeholders, never users' old photos.
+# Allow only shared artwork, typography and maps. Personal photos stay on the data volume.
 COPY --from=builder --chown=nextjs:nodejs /app/public/maps ./public/maps
-COPY --from=builder --chown=nextjs:nodejs /app/public/images/place-placeholder.svg ./public/images/place-placeholder.svg
-COPY --from=builder --chown=nextjs:nodejs /app/public/images/destination-placeholder.svg ./public/images/destination-placeholder.svg
+COPY --from=builder --chown=nextjs:nodejs \
+  /app/public/journal-brush.woff2 \
+  /app/public/LICENSE-MaShanZheng.txt \
+  ./public/
+COPY --from=builder --chown=nextjs:nodejs \
+  /app/public/images/place-placeholder.svg \
+  /app/public/images/destination-placeholder.svg \
+  /app/public/images/lakeside-journal.webp \
+  /app/public/images/coastal-railway.webp \
+  ./public/images/
 COPY --from=builder --chown=nextjs:nodejs /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma/migrations ./prisma/migrations
 COPY --from=builder --chown=nextjs:nodejs \

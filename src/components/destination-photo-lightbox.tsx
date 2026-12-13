@@ -1,7 +1,10 @@
 "use client";
 
 import Image from "next/image";
+import "./lightbox.css";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "./icons";
 import { photoPreviewUrl } from "@/lib/media";
 
 export type PhotoGallerySelection = {
@@ -11,6 +14,24 @@ export type PhotoGallerySelection = {
   altTexts?: string[];
   captions?: string[];
 };
+
+// 独立的封面查看入口。灯箱挂在页面根节点，避开封面旋转和裁切的影响。
+export function CoverPreview({ title, images }: { title: string; images: string[] }) {
+  const [open, setOpen] = useState(false);
+  if (!images.length || images[0].includes("placeholder")) return null;
+  return (
+    <>
+      <button type="button" className="preview-cover" aria-label={`放大查看${title}的风景照片`}
+        aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Icon name="image" size={17} />{images.length > 1 ? images.length : null}
+      </button>
+      {open && createPortal(
+        <DestinationPhotoLightbox selection={{ title, images }} onClose={() => setOpen(false)} />,
+        document.body,
+      )}
+    </>
+  );
+}
 
 // 为旅行地点与心愿目的地提供大图、左右翻页和键盘浏览。
 export function DestinationPhotoLightbox({ selection, onClose, initialIndex = 0 }: { selection: PhotoGallerySelection; onClose: () => void; initialIndex?: number }) {
