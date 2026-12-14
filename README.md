@@ -1,169 +1,117 @@
-# 两个人的旅行手记
+<h1 align="center">
+  <a href="#三次去镰仓">
+    <picture>
+      <source media="(max-width: 640px)" srcset="docs/preview/journal-mobile.jpg">
+      <img src="docs/preview/journal.jpg" width="100%" alt="两个人的旅行手记">
+    </picture>
+  </a>
+</h1>
 
-**把去过的地方、想去的远方，以及旅途中的点滴，留在同一份旅行档案里。**
+<p align="center">
+  <strong>你去过，我去过，后来我们一起去。</strong><br>
+  一本可以自托管的双人旅行手记。各自登录，共用一张足迹地图和一条时间轴。
+</p>
 
-一个可独立部署、由两个人共同维护的**轻量旅行记录应用**。每个去过的地方都有自己的详情、手记和照片相册；想去的地方、旅行计划、外部 HTML 攻略和四类花费则各司其职，并提供 AI Skill + CLI 数据导入工具。不做订票、复杂报销或社交系统。
+<p align="center">
+  <a href="#快速开始"><strong>快速开始</strong></a> ·
+  <a href="docs/DEPLOYMENT.md">部署指南</a> ·
+  <a href="docs/PRIVATE-BACKUP-RESTORE.md">备份与恢复</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-[English](README.en.md) · [部署指南](docs/DEPLOYMENT.md) · [开发指南](docs/DEVELOPMENT.md) · [AI / CLI 指南](docs/AI-CLI.md)
+## 三次去镰仓
 
-> 项目仍在积极开发中，数据结构和交互可能继续调整。欢迎体验和反馈；正式公开发布前，请先阅读本文末尾的隐私、许可证和发布准备说明。
+第一次，我坐过了站，偶然发现一家布丁店。第二次，你照着我画的地图找到了它。第三次，我们一起去。
 
-## 项目特色
+地图上只有一个镰仓。点开它，三次到访按时间排开，**每次都有自己的日期、同行人、手记和相册**。
 
-- **开箱即用布置**：空白实例首次打开浏览器即可在 `/setup` 一分钟完成空间命名、隐私模式与管理员创建，并在后台生成 24 小时一次性邀请链接让另一半自行注册，无需命令行操作。
-- **一份共享档案**：每个独立部署拥有自己的数据库和照片，两位成员使用各自账号共同维护。
-- **一键点亮足迹地图**：内置离线国家 / 省份 / 城市与坐标联想，搜索地名即可自动填充标准地图区域和坐标，彻底告别手填经纬度。
-- **规划与足迹分开**：旅行计划保存预算、外部参考攻略链接（小红书、Notion、博客或自托管网页）和四类花费；手记和照片直接归属于去过的地方，无需创建计划。
-- **一地多次到访**。在「记录旅行」里新建地点或直接选取去过的地方。每次出发各有自己的日期、同行人、手记和相册，切换到已有地点时保留已写的手记。
-- **批量选照片**。上传前可在本机预览和移除选错的照片。服务端将 JPG、PNG、WebP、AVIF 转为 WebP，生成缩略图并移除 EXIF/GPS。
-- **相册与首页封面**。手绘封面和旅行照片可以手动切换，选过「首页精选」后优先显示精选照片。相册按原比例展示，支持排序、配文和地点封面焦点调整。
-- **共同编辑保护**。手记保留当前标签页的草稿，保存时检查版本；误删的到访可从回收站恢复。
-- **从计划到回忆**。旅行结束后选择地点，带入日期和同行人，再分别补手记与相册。
-- **AI 辅助整理**：通过 travelctl 和 Agent Skill 读取、准备、预览并确认导入旅行数据。
-- **可自行部署**：Next.js 应用、SQLite 数据库和照片存储可以一起运行在 Docker 中。
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/preview/kamakura-mobile.jpg">
+  <img src="docs/preview/kamakura.jpg" width="100%" alt="镰仓的三次到访。2022 年我独自去，2024 年你独自去，2026 年我们一起去，发现彼此当年坐在同一张桌旁。">
+</picture>
 
-## 功能一览
-
-| 模块 | 能做什么 |
-| --- | --- |
-| 手记首页 | 翻看封面、最近手记、精选照片与旅行心愿 |
-| 目的地心愿清单 | 分类筛选、季节建议、路线、预算和旅行攻略 |
-| 足迹地图与时间轴 | 记录地点、成员归属、坐标、照片和旅行事件 |
-| 旅行计划 | 管理出行日期、状态、预算和独立 HTML 攻略入口 |
-| 旅行花费 | 餐饮、住宿、交通、其它四类；新增、编辑、删除后自动重算实际支出和预算余额 |
-| 地点手记与相册 | 地点详情按时间串起每次到访，手记和相册可独立浏览 |
-| 双账号与隐私 | 管理员和编辑者共用档案；公开展示或仅成员可见 |
-| AI Skill + travelctl | 限权 Token、导入预览、用户确认、图片上传 |
-| 备份与恢复 | 管理员导出数据库与照片 ZIP、文件校验、旧库升级、恢复预览和重启恢复 |
-| 可逆归档 | 目的地和足迹归档/恢复；照片保留，关联展示一致下架与恢复 |
-
-## 页面入口
-
-| 页面 | 路径 | 说明 |
-| --- | --- | --- |
-| 旅行首页 | `/` | 最近手记、精选照片与心愿单 |
-| 目的地详情 | `/destinations/[id]` | 目的地介绍、预算和攻略 |
-| 旅行足迹目录 | `/visited` | 地图、地点照片目录和时间轴 |
-| 地点详情 | `/visited/[id]` | 对应地点的旅行手记、照片相册和前后足迹 |
-| 旧故事地址 | `/memories` | 兼容旧链接，自动跳转到旅行足迹目录 |
-| 首次布置向导 | `/setup` | 空白新实例首次访问的一步初始化向导 |
-| 伴侣邀请加入 | `/invite/[token]` | 24 小时一次性伴侣注册链接 |
-| 登录 | `/login` | 成员登录 |
-| 编辑室 | `/admin` | 继续整理最近手记、收藏心愿、创建计划和管理空间 |
-| 记录旅行 | `/admin/places/new` | 记录新地点或为已有地点追加一次到访 |
-
-## 技术栈
-
-- Next.js App Router、React、TypeScript
-- Prisma ORM 6、SQLite
-- Sharp 图片处理
-- Docker / Docker Compose
-- GitHub Actions、GitHub Container Registry
-- Windows `travelctl.exe` 与 Agent Skill
+<p align="center"><sub>截图来自实际应用。镰仓的故事是虚构示例，新建的手记从空白开始。</sub></p>
 
 ## 快速开始
 
-### 本地开发
+在安装了 Docker 的电脑上运行以下命令。预构建镜像适用于 Linux AMD64，服务只对本机开放。
 
-要求 **Node.js 22.13 或更高版本**。
+```sh
+docker run -d --name travel-journal -p 127.0.0.1:3000:3000 -v travel-journal-data:/app/data ghcr.io/zby909/travel-planner-next:latest
+```
+
+1. 打开 [首次布置](http://localhost:3000/setup)，给手记取名，创建管理员账号。网页默认选择 **仅我们两人可见**。
+2. 点 **记录旅行**，新建地点或选择「重访已有地点」。保存手记后，再把照片放进这次到访的相册。
+3. 准备好邀请对方时，按[部署指南](docs/DEPLOYMENT.md)配置 HTTPS 和反向代理。用你们都能访问的网址登录，在 **编辑室 → 成员与邀请** 生成一次性链接。对方可在 24 小时内打开链接，设置自己的密码。
+
+数据库和照片保存在 `travel-journal-data` 卷里。升级时请先[导出备份](docs/PRIVATE-BACKUP-RESTORE.md)，再把原卷挂载到新容器的 `/app/data`。
+
+> [!IMPORTANT]
+> 通过环境变量或命令行创建管理员时，未设置可见性的站点默认**公开展示**。上传私人内容前，请在「编辑室 → 站点设置」确认公开范围。切换为私密后，访客已保存的副本仍会保留。
+
+## 一起用这本手记
+
+- **出发前**，把想去的地方放进心愿单。需要安排日程时再建计划，记下日期、预算和攻略链接。计划与花费只在编辑室可见。
+- **旅途中**，搜地名填入坐标，写几句见闻。两个人可以分别补记，保存时会检查对方是否已经改过同一篇手记。
+- **回来后**，从计划带入日期和同行人，或直接记录一次旅行。给照片排序、配字，把喜欢的一张选作首页封面。
+- **想重温时**，在地图上找一个地方，或按同行人筛选足迹。误删的到访可以从回收站找回。
+
+<details>
+<summary><strong>照片、容量与备份</strong></summary>
+
+- 网页相册支持 JPG、PNG、WebP 和 AVIF，单张原图最大 20 MiB。上传后转换为 WebP，生成缩略图并移除 EXIF 和 GPS 信息。
+- 每个地点默认最多 **120 张且压缩后合计不超过 24 MiB**。历次到访和回收站里的照片共用额度，管理员可在站点设置中调整。
+- 归档地点会同时隐藏相关手记、照片和时间轴记录，恢复后重新展示。归档心愿会保留关联计划。
+- 升级前，管理员从 `/admin/restore` 下载包含数据库和照片的 ZIP，另存到站点之外。恢复时在空白实例上传，校验并确认后重启。详见[备份与恢复](docs/PRIVATE-BACKUP-RESTORE.md)。
+
+</details>
+
+<details>
+<summary><strong>页面与常用入口</strong></summary>
+
+| 去哪里 | 路径 |
+| --- | --- |
+| 首页、心愿单、目的地详情 | `/` · `/#destinations` · `/destinations/[id]` |
+| 地点目录、时间轴、足迹地图 | `/visited` · `/visited#timeline` · `/visited#footprint-map` |
+| 某个地点的历次到访 | `/visited/[id]` |
+| 首次布置、接受邀请、登录 | `/setup` · `/invite/[token]` · `/login` |
+| 编辑室、记录旅行 | `/admin` · `/admin/places/new` |
+| 成员与邀请、站点设置、备份与恢复 | `/admin/users` · `/admin/settings` · `/admin/restore` |
+| 健康检查 | `/api/health` |
+
+旧版 `/memories` 链接会跳转到旅行足迹。每个实例最多启用两个账号，停用的历史账号不占名额。
+
+</details>
+
+<details>
+<summary><strong>本地开发与测试</strong></summary>
+
+项目使用 Next.js App Router、React、TypeScript、Prisma、SQLite 和 Sharp。安装 Node.js 22.13 或更高版本后，在新克隆的仓库根目录用 PowerShell 启动开发环境。
 
 ```powershell
 npm ci
 Copy-Item .env.example .env
 npm run db:generate
 npm run db:deploy
-npm run user:create -- owner "管理员" ADMIN
 npm run dev
 ```
 
-打开 [http://localhost:3000](http://localhost:3000)。空白实例也可以跳过上面的 `user:create` 命令，直接打开浏览器访问 `/setup` 在网页中完成首次布置。
+在受信任的本地网络中打开 [首次布置](http://localhost:3000/setup)。本地数据库默认位于 `data/travel.db`，照片位于 `data/uploads/`。也可在启动前运行 `npm run user:create -- owner "管理员" ADMIN`，按提示输入两次密码。
 
-- 健康检查：`/api/health`
-- 默认数据库：`data/travel.db`
-- 默认上传目录：`data/uploads/`
-
-首次创建账号时，终端会要求输入两遍密码，输入不会回显。密码长度为 12–128 位。不要将密码写入命令参数、源码、环境变量模板或聊天记录。
-
-### Docker 部署
-
-```powershell
-# 先在本地 .env 中设置一个独立的 BOOTSTRAP_ADMIN_PASSWORD
-docker compose up -d --build
-docker compose logs -f
-```
-
-容器使用 3000 端口，SQLite 和照片保存在挂载到 `/app/data` 的持久化目录。首次启动时，如果配置了 `BOOTSTRAP_ADMIN_PASSWORD`，应用会创建管理员账号；已有账号不会因容器重启而被覆盖。
-
-生产部署必须使用 HTTPS 反向代理。首次登录后建议修改密码，并从部署环境变量中移除初始化密码。StackNest 等平台的具体设置见[部署指南](docs/DEPLOYMENT.md)。
-
-## 两人账号与隐私模式
-
-- 一个站点最多两个启用的登录账号：管理员（ADMIN）和编辑者（EDITOR）；恢复时停用的历史账号不占名额。
-- 两个账号各自登录，共同维护同一份旅行数据；不开放游客注册。
-- 通过网页 `/setup` 布置时，隐私选项默认是**仅我们两人可见**。通过命令行或环境变量初始化且未配置可见性的实例沿用**公开展示**。编辑室始终需要登录。
-- 管理员可以切换为**仅成员可见**。私密模式会保护旅行展示页和图片接口，未登录访客需要先登录。
-- 旅行计划、预算和外部攻略入口只在登录后台管理，不会因为公开模式而公开未来出行安排。
-- 地点手记和照片遵循站点整体可见性。公开模式下请勿上传不希望被访客看到的内容。
-
-每个部署实例拥有独立 SQLite 数据库和照片目录，适合不同情侣或两人组合分别部署使用。
-
-## 记录的完整生命周期
-
-- 目的地归档后，从首页和公开详情下架，不删除关联旅行计划。
-- 足迹归档后，从地图和图录下架，关联的时间轴事件、地点手记与照片也暂停前台展示；恢复足迹后重新展示，后台数据和关联不丢失。
-- 匿名图片访问必须有仍在展示的业务引用；登录成员可以在编辑室查看归档照片。图片的公开范围同时受站点访问模式保护。
-- 替换封面、移除地点照片、彻底清理回收站中的足迹记录、删除旅行计划或取消导入草稿时，统一检查共享引用；最后一个引用移除后才撤销旧媒体并清理文件，归档或移入回收站不会立即触发物理删除。
-- 旅行计划只管理基本资料和外部攻略入口；每日攻略留在目的地资料中。实际花费只有四类，不另存容易失真的手工“实际总额”。
-- 管理员可从 `/admin/restore` 导出完整备份，在空白实例上传、预览、确认后手动重启恢复。详见[备份与恢复](docs/PRIVATE-BACKUP-RESTORE.md)。
-
-## AI 与独立 HTML 攻略
-
-旅行攻略可以继续由 AI 生成独立 HTML，再通过 StackNest CLI 等方式部署。本项目只保存攻略访问地址，不托管或代理原始 HTML，也不使用 iframe。
-
-仓库同时提供 Windows `travelctl.exe` 和 [travel-import Agent Skill](skills/travel-import/SKILL.md)，可帮助兼容的本地 Agent 整理足迹、目的地和图片。数据写入采用“准备草稿 → 检查预览 → 用户确认提交”的流程。详见 [AI / CLI 指南](docs/AI-CLI.md)。
-
-## 开发与测试
-
-```powershell
-npm ci
-npx prisma generate
+```sh
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-常用集成测试：
+浏览器测试、历史数据迁移、导入、生产启动和备份恢复均使用独立测试数据。命令与环境要求见[开发指南](docs/DEVELOPMENT.md)。
 
-| 命令 | 覆盖内容 |
-| --- | --- |
-| `npm run test:auth:e2e` | 双账号、权限、计划、照片上传进度、失败重试、照片回收及公开/私密访问；需要本机 Chrome |
-| `npm run test:place-note:migration` | 旧库向多趟到访与编辑室模型升级测试，验证历史手记、日期、同伴、孤立日记与照片 ID 保留 |
-| `npm run test:import:e2e` | CLI Token、数据导入和媒体上传 |
-| `npm run test:production:smoke` | 空白安装、管理员初始化和重启后数据持久化 |
-| `npm run test:backup:restore` | 真实备份导出/恢复往返、旧库升级、文件校验、凭据隔离与中断恢复 |
+</details>
 
-测试脚本使用独立临时数据库和上传目录，不应操作真实的 `data/travel.db`。更多约定见[开发指南](docs/DEVELOPMENT.md)。
+## 文档与许可
 
-## 文档
+[部署与升级](docs/DEPLOYMENT.md) · [开发指南](docs/DEVELOPMENT.md) · [AI 与 CLI 导入](docs/AI-CLI.md) · [隐私与安全](docs/PRIVACY-AND-SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [报告安全问题](SECURITY.md)
 
-- [开发指南](docs/DEVELOPMENT.md)：项目结构、本地开发、数据库迁移和测试
-- [部署指南](docs/DEPLOYMENT.md)：Docker、StackNest、环境变量和生产运行
-- [AI / CLI 指南](docs/AI-CLI.md)：travelctl、Agent Skill、Token 和导入示例
-- [隐私与安全](docs/PRIVACY-AND-SECURITY.md)：公开/私密模式、图片和数据保护
-- [备份与恢复](docs/PRIVATE-BACKUP-RESTORE.md)：ZIP 备份、网页恢复和高级手动恢复
-- [贡献指南](CONTRIBUTING.md)：如何提交问题和代码
-- [安全问题报告](SECURITY.md)：如何私下报告安全漏洞
-- [第三方素材与许可证](docs/THIRD-PARTY-NOTICES.md)：地图、图片和依赖的独立授权说明
-- [开源发布检查清单](docs/OPEN-SOURCE-RELEASE-CHECKLIST.md)：正式公开仓库前需要完成的事项
+使用 `travelctl` 和 [travel-import](skills/travel-import/SKILL.md) 整理已有资料时，先生成草稿，确认预览后再提交。独立 HTML 攻略可另行部署，旅行计划只保存链接。
 
-## 开源与许可证
-
-本项目原创代码和项目文档采用 **MIT License**，详见根目录 [LICENSE](LICENSE)。你可以自由使用、复制、修改、合并、发布、分发、再许可和销售软件副本，但需要在软件副本或重要部分中保留版权声明和许可证文本；软件按“现状”提供，不附带任何明示或默示担保。
-
-**许可证范围说明：** MIT 适用于本项目原创代码和文档，不会覆盖或替代第三方依赖、地图数据、照片、字体及其它素材各自的许可证。特别是旧版旅行照片中包含 Wikimedia Commons 素材，部分署名记录标注了 CC BY-SA 3.0 / 4.0；这些素材不能仅凭本项目的 MIT 许可证重新授权。具体情况见[第三方素材与许可证说明](docs/THIRD-PARTY-NOTICES.md)。
-
-维护者已确认历史旅行记录不存在需要因隐私而隐藏的内容。Git 历史中仍保留旧版旅行种子和照片文件；公开仓库前仍需完成第三方图片授权核对、地图数据来源核对及历史凭据扫描。详见[开源发布检查清单](docs/OPEN-SOURCE-RELEASE-CHECKLIST.md)。
-
-## 隐私提醒
-
-旅行照片、日记和地点可能包含个人信息。部署者应取得照片中相关人员的授权，并根据实际需求选择公开或私密模式。公开内容可能被访问、下载或缓存；之后切换为私密模式无法撤回他人此前保存的副本。
+项目仍在开发中。原创代码和文档采用 [MIT 许可证](LICENSE)。字体、地图、照片和依赖各有授权条款。历史版本包含部分标为 CC BY-SA 的照片，重新分发前请核对[第三方素材说明](docs/THIRD-PARTY-NOTICES.md)和[发布检查清单](docs/OPEN-SOURCE-RELEASE-CHECKLIST.md)。

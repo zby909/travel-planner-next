@@ -14,9 +14,9 @@ Do not commit runtime databases, uploads, local environment files, CLI credentia
 
 ## Site visibility
 
-Fresh installations default to **PUBLIC** display:
+The web setup form at `/setup` preselects **PRIVATE**. Sites initialized through environment variables or the CLI default to **PUBLIC** if no visibility setting exists. Check `/admin/settings` before uploading personal content.
 
-- The home page, destination pages, visited-place directory, individual place details, notes, and linked public photos can be browsed without login.
+- In **PUBLIC** mode, visitors can browse the home page, destinations, visited places, notes and linked photos without logging in.
 - The admin area always requires a valid member session.
 - Future trip plans, planned budgets and external guide links remain in the authenticated admin area.
 
@@ -37,7 +37,7 @@ There is no public registration endpoint. Each member has a separate password an
 
 ## Photo processing
 
-Direct uploads and CLI uploads accept static JPEG, PNG and WebP images. The server validates the actual image format, limits pixel count, rotates according to orientation, resizes and converts to WebP, and removes EXIF/GPS metadata.
+The web album accepts static JPEG, PNG, WebP and AVIF images up to 20 MiB each. CLI uploads accept JPEG, PNG and WebP images up to 8 MiB each. The server validates the image format, limits pixel count, corrects orientation, resizes images, converts them to WebP and removes EXIF/GPS metadata.
 
 Travel diary photos use managed media records and the same site-visibility gate as other uploaded images. Soft-deleted visits keep their photos in the trash until explicitly purged. Replacing a cover, removing a photo, purging a trashed visit, or canceling an import releases only assets with no remaining content or active-draft references; archived records retain their photos. Do not upload photos of other people without appropriate permission.
 
