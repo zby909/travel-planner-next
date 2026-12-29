@@ -37,22 +37,23 @@ export function PlacePhotoGallery({ placeName, caption, photos, featured = false
         {photos.map((photo, index) => (
           <figure className={styles.frame} key={photo.id}>
             <button
-            className={styles.photo}
-            type="button"
-            onClick={() => setActiveIndex(index)}
-            aria-label={`放大查看${placeName}的第 ${index + 1} 张照片`}
-            style={{ aspectRatio: photo.width && photo.height ? `${photo.width}/${photo.height}` : undefined }}
-          >
-            <Image src={photoPreviewUrl(photo.src, 960)} alt={photo.alt} fill={Boolean(photo.width && photo.height)}
-              width={photo.width && photo.height ? undefined : 1920} height={photo.width && photo.height ? undefined : 1280}
-              style={photo.width && photo.height ? undefined : { width: "100%", height: "auto", position: "static", display: "block" }}
-              unoptimized sizes="(max-width: 760px) 92vw, (max-width: 1100px) 70vw, 800px" />
-            <span aria-hidden="true">↗</span>
-          </button>
-          {photo.caption || photo.href ? <figcaption>
-            {photo.caption ? <p>{photo.caption}</p> : null}
-            {photo.href ? <Link href={photo.href}>{photo.label} ↗</Link> : null}
-          </figcaption> : null}
+              className={styles.photo}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setActiveIndex(index)}
+              aria-label={`放大查看${placeName}的第 ${index + 1} 张照片`}
+              style={{ aspectRatio: photo.width && photo.height ? `${photo.width}/${photo.height}` : undefined }}
+            >
+              <Image src={photoPreviewUrl(photo.src, 960)} alt={photo.alt} fill={Boolean(photo.width && photo.height)}
+                width={photo.width && photo.height ? undefined : 1920} height={photo.width && photo.height ? undefined : 1280}
+                style={photo.width && photo.height ? undefined : { width: "100%", height: "auto", position: "static", display: "block" }}
+                unoptimized sizes="(max-width: 760px) 92vw, (max-width: 1100px) 70vw, 800px" />
+              <span aria-hidden="true">↗</span>
+            </button>
+            {photo.caption || photo.href ? <figcaption>
+              {photo.caption ? <p>{photo.caption}</p> : null}
+              {photo.href ? <Link href={photo.href}>{photo.label} ↗</Link> : null}
+            </figcaption> : null}
           </figure>
         ))}
       </div>

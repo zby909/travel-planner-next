@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import sharp, { type OutputInfo } from "sharp";
+import { encodeStaticImage } from "@/lib/image-encode";
 import { authenticateApi } from "@/lib/api-auth";
 import { getUploadDirectory } from "@/lib/media-storage";
 import { prisma } from "@/lib/prisma";
@@ -29,21 +29,16 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "expected multipart form-data with image file" }, { status: 400, headers: noStore });
   }
-  if (file.size < 20 || file.size > MAX_FILE_BYTES) {
-    return NextResponse.json({ error: "supported image size is 20 bytes to 8 MiB" }, { status: 413, headers: noStore });
-  }
-  let processed: { data: Buffer; info: OutputInfo };
+  let processed: Awaited<ReturnType<typeof encodeStaticImage>>;
   try {
-    const input = Buffer.from(await file.arrayBuffer());
-    const image = sharp(input, { limitInputPixels: 40_000_000, failOn: "error" });
-    const metadata = await image.metadata();
-    if (!["jpeg", "png", "webp"].includes(metadata.format ?? "")) throw new Error("unsupported image");
-    if ((metadata.pages ?? 1) > 1) throw new Error("animated images are not supported");
-    // Re-encode to strip GPS EXIF/metadata, orient the picture, and reduce storage.
-    processed = await image.rotate().resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82, effort: 4 }).toBuffer({ resolveWithObject: true });
-  } catch {
-    return NextResponse.json({ error: "only valid JPEG, PNG and non-animated WebP are supported" }, { status: 415, headers: noStore });
+    processed = await encodeStaticImage(file, {
+      maxBytes: MAX_FILE_BYTES, allowAvif: false,
+      sizeError: "supported image size is 20 bytes to 8 MiB",
+      invalidError: "only valid JPEG, PNG and non-animated WebP are supported",
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "invalid image" },
+      { status: error instanceof RangeError ? 413 : 415, headers: noStore });
   }
   const id = randomUUID();
   const fileName = id + ".webp";

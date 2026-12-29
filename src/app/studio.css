@@ -172,7 +172,8 @@ label + .new-location-fields { margin-top: 16px; }
 .restore-count-grid span{font-size:12px;color:#66766b}
 .restore-status{border:1px solid #a3c8b2;background:#f1f8f0;padding:18px}
 .restore-status p{font-size:13px;color:#526b57;line-height:1.7}
-.admin-form .restore-confirm{flex-direction:row;display:flex;align-items:flex-start;gap:10px;margin:14px 0}
+.restore-visibility-warning{padding:14px;border-radius:10px;background:#f4ead3;border:1px solid #dfcda0;color:#5d4c29;line-height:1.8}
+.restore-confirm{flex-direction:row;display:flex;align-items:flex-start;gap:10px;margin:14px 0}
 .restore-confirm input{width:auto;margin-top:4px}
 
 /* 地点、时间轴和行程专用布局 */
@@ -357,6 +358,9 @@ label + .new-location-fields { margin-top: 16px; }
 .place-delete-visit button{padding:0;border:0;background:none;color:#803f38;text-decoration:underline;cursor:pointer;}
 .visit-draft-notice{padding:14px;margin-block:15px;background:#f4ead3;border:1px solid #dfcda0;color:#5d4c29;}
 .visit-draft-notice p{margin:0 0 10px;font-size:13px;}
+.visit-draft-notice details{margin-bottom:12px;}
+.visit-draft-notice summary{cursor:pointer;font-weight:600;margin-bottom:8px;}
+.visit-draft-notice details p{white-space:pre-wrap;}
 .visit-draft-notice button{margin-right:12px;border:0;background:none;color:#5a4020;text-decoration:underline;cursor:pointer;}
 .visit-note-fields{display:grid;gap:16px;border:0;padding:0;margin:0;min-width:0;}
 .photo-upload.is-dragover{border-color:#a8684f;background:#f5ede1;}

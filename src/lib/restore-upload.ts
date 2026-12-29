@@ -161,38 +161,34 @@ export async function saveRestoreChunk(id: string, ownerId: string, index: numbe
 }
 
 // 一次读取一个分块写到临时 ZIP，兼容旧客户端的整文件校验，并防止同任务并发合并。
-export async function finishRestoreUpload(id: string, ownerId: string): Promise<BackupPreview> {
+export async function finishRestoreUpload(id: string, ownerId: string): Promise<BackupPreview | { error: string; resumable: true }> {
   if (finalizing.has(id)) throw Error("该上传任务正在校验合并，请稍候");
   finalizing.add(id);
   try {
     const { folder, session } = await readSession(id, ownerId);
     const path = join(folder, `archive-${randomUUID()}.zip`);
-    const output = await open(path, "wx", 0o600);
-    const checksum = session.digestMode === "chunks" ? null : createHash("sha256");
-    let verified = false;
+    let keepChunks = false;
     try {
+      const checksum = session.digestMode === "chunks" ? null : createHash("sha256");
+      const output = await open(path, "wx", 0o600);
       try {
         for (let index = 0; index < session.chunkCount; index++) {
           const bytes = await readFile(join(folder, index + ".part")).catch(() => null);
           const expectedSize = Math.min(session.chunkSize, session.size - index * session.chunkSize);
-          if (!bytes || bytes.length !== expectedSize || hash(bytes) !== session.chunkHashes[index])
-            throw Error("上传尚未完成，缺少或损坏第 " + (index + 1) + " 个分块");
+          if (!bytes || bytes.length !== expectedSize || hash(bytes) !== session.chunkHashes[index]) {
+            keepChunks = true;
+            return { error: `上传尚未完成，缺少或损坏第 ${index + 1} 个分块`, resumable: true };
+          }
           checksum?.update(bytes);
           await output.writeFile(bytes);
         }
       } finally { await output.close(); }
-      if (checksum && checksum.digest("hex") !== session.sha256) {
-        await rm(folder, { recursive: true, force: true });
-        throw Error("整份 ZIP 的 SHA-256 不匹配，请重新选择文件");
-      }
-      verified = true;
-      const preview = await prepareRestorePath(path, session.filename, ownerId);
-      await rm(folder, { recursive: true, force: true });
-      return preview;
-    } catch (error) {
-      if (verified) await rm(folder, { recursive: true, force: true });
-      else await rm(path, { force: true });
-      throw error;
+      if (checksum && checksum.digest("hex") !== session.sha256) throw Error("整份 ZIP 的 SHA-256 不匹配，请重新选择文件");
+      return await prepareRestorePath(path, session.filename, ownerId);
+    } finally {
+      // 缺块时只清理临时 ZIP，整包校验结束后释放整个上传目录。
+      if (keepChunks) await rm(path, { force: true });
+      else await rm(folder, { recursive: true, force: true });
     }
   } finally {
     finalizing.delete(id);

@@ -81,6 +81,7 @@ export async function verifyPlaceVisits({ page, browser, host, prisma, placeId, 
     await trigger.focus();
     await trigger.press("Enter");
     await guest.getByRole("dialog").waitFor();
+    assert.equal(await guest.locator("body > .cinematic-lightbox-overlay [role=dialog]").count(), 1);
     await guest.keyboard.press("Escape");
     await guest.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(await trigger.evaluate(button => button === document.activeElement), true, "Lightbox did not return focus");
@@ -98,6 +99,8 @@ export async function verifyPlaceVisits({ page, browser, host, prisma, placeId, 
 
     await guest.goto(`${host}/visited`);
     const search = guest.getByRole("search");
+    const fontSizes = await search.locator('input[name="q"], select[name="group"]').evaluateAll(fields => fields.map(field => getComputedStyle(field).fontSize));
+    assert.deepEqual(fontSizes, ["16px", "16px"], "Mobile search controls should not trigger zoom on focus");
     await search.getByRole("searchbox").fill("自动化测试地区");
     await search.getByLabel("按同行人筛选").selectOption("mine");
     await search.getByRole("button", { name: "查找" }).click();
@@ -125,13 +128,34 @@ export async function verifyPlaceVisits({ page, browser, host, prisma, placeId, 
   assert.equal(await deletedGuest.locator(`#visit-${together}`).count(), 0);
   assert.equal((await deletedGuest.request.get(`${host}/api/media/${togetherPhotoId}?w=320`)).status(), 404);
   await deletedGuest.close();
+
+  // 旧页面通过锚点打开回收站，另一页恢复、修改并再次删除后再尝试彻底删除。
+  const stalePage = await browser.newPage({ storageState: await page.context().storageState() });
+  await stalePage.goto(`${editUrl}#visit-trash`);
+  const staleTrash = stalePage.locator("#visit-trash[open]");
+  await staleTrash.getByRole("button", { name: "彻底删除" }).waitFor();
   await page.locator("#visit-trash summary").click();
   await page.locator("#visit-trash").getByRole("button", { name: "恢复到访" }).click();
   await page.waitForURL(location => location.searchParams.get("restored") === "1");
   assert.equal((await prisma.travelMemory.findUniqueOrThrow({ where: { id: together } })).deletedAt, null);
+  const changedText = "恢复之后新补充的手记，不能从旧页面彻底删除。";
+  await page.locator('.place-note-form [name="content"]').fill(changedText);
+  await page.getByRole("button", { name: "保存到访记录" }).click();
+  await page.waitForURL(location => location.searchParams.get("noteSaved") === "1");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "删除这次到访" }).click();
   await page.waitForURL(location => location.searchParams.get("visitDeleted") === "1");
+  stalePage.once("dialog", dialog => dialog.accept());
+  await staleTrash.getByRole("button", { name: "彻底删除" }).click();
+  await staleTrash.getByRole("alert").waitFor();
+  assert.match(await staleTrash.getByRole("alert").innerText(), /已被修改或恢复.*刷新页面/);
+  const preserved = await prisma.travelMemory.findUniqueOrThrow({ where: { id: together }, include: { photos: true } });
+  assert.ok(preserved.deletedAt);
+  assert.equal(preserved.content, changedText);
+  assert.ok(preserved.photos.some(photo => photo.mediaAssetId === togetherPhotoId));
+  assert.ok(await prisma.mediaAsset.findUnique({ where: { id: togetherPhotoId } }));
+  assert.ok(existsSync(join(process.env.UPLOAD_DIR, `${togetherPhotoId}.webp`)));
+  await stalePage.close();
   await page.locator("#visit-trash summary").click();
   page.once("dialog", dialog => dialog.accept());
   await page.locator("#visit-trash").getByRole("button", { name: "彻底删除" }).click();

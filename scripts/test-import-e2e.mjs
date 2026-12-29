@@ -113,6 +113,9 @@ async function run() {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(visitPatch),
   });
   check(visitPatchDraft.before?.[0]?.current?.name === "测试旅途小镇", "Visit update preview did not include current values");
+  const previewVisit = visitPatchDraft.before[0].current.visit;
+  check(previewVisit?.id === firstVisitId && !["content", "planId", "albumRevision", "deletedAt"].some(key => key in previewVisit),
+    "Visit preview included unrelated private fields or omitted the visit ID");
   check((await db.visitedPlace.findUnique({ where: { id: createdVisit.id } })).name === "测试旅途小镇",
     "Visit update preview unexpectedly changed the database");
   const visitPatchResult = await api("/api/v1/imports/" + visitPatchDraft.draftId + "/commit", { method: "POST" });
@@ -208,6 +211,25 @@ async function run() {
     budget: { transport: 2900 }, minBudget: 4600, maxBudget: 6200,
     guideDays: [{ title: "第一天：抵达", detail: "入住并休息" }, { title: "第二天：环岛", detail: "游览测试海湾" }],
   }] };
+  // 只写令牌可预览纯新增，不能通过更新或时间轴预览读取已有数据。
+  const writeToken = "trv_" + randomBytes(32).toString("base64url");
+  await db.apiToken.create({ data: {
+    userId: admin.id, title: "Write only", tokenHash: createHash("sha256").update(writeToken).digest("hex"),
+    scopesJson: JSON.stringify(["visits:write", "destinations:write"]), expiresAt: new Date(Date.now() + 3600_000),
+  } });
+  const writeHeaders = { Authorization: `Bearer ${writeToken}`, "Content-Type": "application/json" };
+  for (const payload of [datePatch, destinationPatch, timelinePatch, timelineCreate]) {
+    await api("/api/v1/imports/prepare", { method: "POST", headers: writeHeaders, body: JSON.stringify(payload) }, 401);
+  }
+  for (const payload of [
+    { kind: "visits", items: [{ name: "只写新增地点", region: "测试地区" }] },
+    { kind: "destinations", items: [{ title: "只写新增目的地", subtitle: "测试地区" }] },
+  ]) {
+    const preview = await api("/api/v1/imports/prepare", { method: "POST", headers: writeHeaders, body: JSON.stringify(payload) });
+    check(preview.draftId && !preview.before, `Write-only ${payload.kind} preview failed`);
+    await api(`/api/v1/imports/${preview.draftId}/cancel`, { method: "POST", headers: writeHeaders });
+  }
+
   const destinationPatchDraft = await api("/api/v1/imports/prepare", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(destinationPatch),
   });

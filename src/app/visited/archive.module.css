@@ -72,6 +72,9 @@
 .group, .excerpt { margin: 0; font-size: 13px; color: #536451; }
 .timelineEntry h4 { margin: 3px 0 5px; font: 600 21px/1.55 var(--serif); }
 .excerpt { font-size: 14px; line-height: 1.9; }
+.excerpt:has(+ .fullNote[open]) { display: none; }
+.fullNote summary { color: var(--green); cursor: pointer; font-size: 13px; padding-block: 5px; }
+.fullNote .excerpt { white-space: pre-line; }
 .links { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; }
 .map :global(.map-card) { padding: 22px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper-card); }
 .map :global(.map-toolbar), .map :global(.map-controls), .map :global(.map-legend) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -97,7 +100,7 @@
   .filter { width: 100%; gap: 6px; }
   .filter input { flex: 1 1 120px; max-width: none; }
   .filter select { flex: 1 1 99px; max-width: 42%; }
-  .filter input, .filter select { font-size: 13px; padding-inline: 7px; }
+  .filter input, .filter select { font-size: 16px; padding-inline: 7px; }
   .filter button { padding-inline: 14px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
   .directory { padding: 22px 0 35px; }

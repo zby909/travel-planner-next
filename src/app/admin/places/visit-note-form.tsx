@@ -3,7 +3,7 @@
 import { useActionState, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { VisitFields } from "@/components/visit-fields";
-import type { VisitGroupLabels } from "@/lib/place-visits";
+import { getVisitDate, visitGroupLabel, type VisitGroupLabels } from "@/lib/place-visits";
 import { savePlaceStoryAction, type StoryFormState } from "./story-actions";
 import { useEditorReady, useVisitDraft } from "./use-visit-draft";
 
@@ -20,6 +20,8 @@ export function VisitNoteForm({ placeId, visit, requestId, userId, labels }: {
   const formRef = useRef<HTMLFormElement>(null);
   const ready = useEditorReady();
   const [creationId, setCreationId] = useState(requestId);
+  const [baseRevision, setBaseRevision] = useState(visit?.revision ?? 0);
+  const [dismissedError, setDismissedError] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({
     happenedAt: visit?.happenedAt?.toISOString().slice(0, 10) ?? "", group: visit ? visit.group ?? "" : "both",
     whenLabel: visit?.whenLabel ?? "", title: visit?.title ?? "", content: visit?.content ?? "",
@@ -28,8 +30,9 @@ export function VisitNoteForm({ placeId, visit, requestId, userId, labels }: {
     formRef,
     `travel-draft:${userId}:${visit?.id ?? `new-${placeId}`}`,
     visit?.revision ?? 0,
-    (values, restoredRequestId) => {
+    (values, restoredRequestId, restoredRevision) => {
       setFields(values);
+      setBaseRevision(restoredRevision);
       if (!visit && restoredRequestId) setCreationId(restoredRequestId);
     },
     visit ? undefined : creationId,
@@ -43,6 +46,7 @@ export function VisitNoteForm({ placeId, visit, requestId, userId, labels }: {
 
   // 服务端确认保存后清理草稿，再刷新到访的最新版本。
   async function save(previous: StoryFormState, form: FormData) {
+    setDismissedError(false);
     const result = await savePlaceStoryAction(previous, form);
     if (!result.error && result.visitId) {
       draft.clear();
@@ -63,10 +67,25 @@ export function VisitNoteForm({ placeId, visit, requestId, userId, labels }: {
       <input type="hidden" name="placeId" value={placeId} />
       <input type="hidden" name="visitId" value={visit?.id ?? ""} />
       <input type="hidden" name="requestId" value={creationId} />
-      <input type="hidden" name="revision" value={state.revision ?? visit?.revision ?? 0} />
+      <input type="hidden" name="revision" value={state.revision ?? baseRevision} />
       <fieldset className="visit-note-fields" disabled={!ready || pending}>
+        {visit && baseRevision !== visit.revision ? <div className="visit-draft-notice">
+          <p role="status">草稿来自较早版本，服务器上的手记已有更新。请核对下方内容，把想保留的部分合并到表单，再确认继续编辑。</p>
+          <details>
+            <summary>查看当前已保存的最新手记</summary>
+            <p>{getVisitDate(visit).label} · {visitGroupLabel(labels, visit.group)}</p>
+            {visit.happenedAt && visit.whenLabel ? <p>日期说明：{visit.whenLabel}</p> : null}
+            <p><strong>{visit.title || "未填写标题"}</strong></p>
+            <p>{visit.content || "未填写正文"}</p>
+          </details>
+          <button type="button" onClick={() => {
+            setBaseRevision(visit.revision);
+            draft.rebase(visit.revision);
+            setDismissedError(true);
+          }}>已核对，基于最新版本继续编辑</button>
+        </div> : null}
         <VisitFields labels={labels} values={fields} onChange={update} />
-        {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+        {state.error && !dismissedError ? <p className="form-error" role="alert">{state.error}</p> : null}
         <div className="admin-save-row">
           <button type="submit" className="button button-dark" disabled={pending}>{pending ? "保存中…" : "保存到访记录"}</button>
           {draft.dirty ? <small role="status">{draft.stored ? "草稿已保存在此标签页" : "还有未保存的修改"}</small> : null}

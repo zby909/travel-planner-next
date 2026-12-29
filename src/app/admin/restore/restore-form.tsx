@@ -2,17 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { BACKUP_SIZE_LABEL, MAX_BACKUP_ZIP } from "@/lib/backup-format";
+import type { BackupPreview } from "@/lib/backup-restore";
 
-type Preview = {
-  id: string;
-  counts: { destinations: number; places: number; timeline: number; users: number; photos: number; plans: number; memories: number; expenses: number };
-  images: { legacy: number; uploads: number };
-  warnings: string[];
-  expiresAt: string;
-};
 type RestoreState = { state: string; error?: string; completedAt?: string; id?: string };
 type UploadProgress = {
-  phase: "hashing" | "uploading" | "verifying" | "complete" | "interrupted";
+  phase: "hashing" | "uploading" | "verifying" | "complete" | "interrupted" | "failed";
   sentBytes: number;
   totalBytes: number;
   chunkIndex: number;
@@ -53,7 +47,7 @@ function sendChunk(uploadId: string, index: number, bytes: ArrayBuffer, checksum
 
 export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [status, setStatus] = useState<RestoreState | null>(null);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -75,6 +69,7 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
       return;
     }
     setWorking(true); setMessage(null); setPreview(null); setConfirmed(false);
+    let resumable = false;
     try {
       const chunkSize = 512 * 1024;
       const chunkCount = Math.ceil(file.size / chunkSize);
@@ -96,6 +91,7 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
       });
       const session = await initResponse.json().catch(() => ({})) as { error?: string; uploadId?: string; receivedChunks?: number[]; resumed?: boolean };
       if (!initResponse.ok || !session.uploadId) throw new Error(session.error || `无法创建上传任务（HTTP ${initResponse.status}）`);
+      resumable = true;
       const received = new Set<number>(session.receivedChunks ?? []);
       let sentBytes = 0;
       for (const index of received) {
@@ -117,21 +113,29 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
           chunkIndex: index + 1, chunkCount, resumed: Boolean(session.resumed) });
       }
 
+      // 合并请求即使丢失响应也可能已清理分块，只有服务端确认后才提示续传。
+      resumable = false;
       setProgress({ phase: "verifying", sentBytes: file.size, totalBytes: file.size,
         chunkIndex: chunkCount, chunkCount, resumed: Boolean(session.resumed) });
       const response = await fetch("/api/admin/restore/upload/finalize", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uploadId: session.uploadId }), cache: "no-store",
       });
-      const data = await response.json().catch(() => ({})) as Preview & { error?: string };
-      if (!response.ok || !data.id) throw new Error(data.error || `备份校验失败（HTTP ${response.status}）`);
+      const data = await response.json().catch(() => null) as BackupPreview | { error: string; resumable?: boolean } | null;
+      if (data && "error" in data) {
+        resumable = data.resumable === true;
+        throw new Error(data.error);
+      }
+      if (!response.ok || !data?.id) throw new Error(`备份校验失败（HTTP ${response.status}）`);
       setPreview(data);
       setProgress({ phase: "complete", sentBytes: file.size, totalBytes: file.size,
         chunkIndex: chunkCount, chunkCount, resumed: Boolean(session.resumed) });
-      setMessage({ kind: "success", text: "上传及校验通过！请核对记录数量，再决定是否恢复。" });
+      setMessage({ kind: "success", text: "上传及校验通过！请核对公开范围和记录数量，再决定是否恢复。" });
     } catch (e) {
-      setProgress(current => current ? { ...current, phase: "interrupted" } : null);
-      setMessage({ kind: "error", text: (e instanceof Error ? e.message : "上传失败") + "。如果已开始上传，已接收的分块会保留 2 小时；重新选择同一个 ZIP 并再次上传即可自动续传。" });
+      setProgress(current => !current || current.phase === "hashing" ? null : {
+        ...current, phase: resumable ? "interrupted" : "failed",
+      });
+      setMessage({ kind: "error", text: e instanceof Error ? e.message : "上传失败" });
     } finally { setWorking(false); }
   }
 
@@ -157,6 +161,7 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
     : progress?.phase === "uploading" ? (progress.resumed ? "正在续传备份" : "正在分块上传")
     : progress?.phase === "verifying" ? "上传完成，正在校验 ZIP 与 SQLite"
     : progress?.phase === "complete" ? "上传及校验完成"
+    : progress?.phase === "failed" ? "备份校验失败，请检查文件后重新上传"
     : progress?.phase === "interrupted" ? "上传中断，可继续续传" : "";
 
   return <div className="restore-flow">
@@ -173,7 +178,7 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
     </p>}
     {allowUpload && <form className="admin-form admin-panel" onSubmit={checkBackup}>
       <h2>上传历史备份 ZIP</h2>
-      <p className="muted-copy">备份 ZIP 最大 {BACKUP_SIZE_LABEL}。分块上传支持续传，中断或刷新后重新选择同一文件即可继续，分块保留 2 小时。</p>
+      <p className="muted-copy">备份 ZIP 最大 {BACKUP_SIZE_LABEL}。分块上传中断后，可在 2 小时内重新选择同一文件，继续上传缺少的分块。</p>
       <label>选择 ZIP 文件
         <input type="file" accept=".zip,application/zip" disabled={working || status?.state === "PENDING_RESTART"} onChange={e => {
           setFile(e.target.files?.[0] || null);
@@ -191,7 +196,7 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
         <p>{formatBytes(progress.sentBytes)} / {formatBytes(progress.totalBytes)}
           {progress.chunkCount > 0 ? ` · 分块 ${Math.min(progress.chunkIndex, progress.chunkCount)}/${progress.chunkCount}` : ""}
         </p>
-        {progress.phase === "interrupted" && <small>已完成的分块已保留。重新选择同一个文件并点击上传即可从断点继续。</small>}
+        {progress.phase === "interrupted" && <small>重新上传同一个文件时，系统会检查并复用仍然有效的分块。</small>}
       </div>}
       <button className="button button-dark" type="submit" disabled={working || !file || status?.state === "PENDING_RESTART"}>
         {working ? (progress?.phase === "verifying" ? "正在校验…" : "正在处理…") : progress?.phase === "interrupted" ? "继续上传并校验" : "上传并校验"}
@@ -200,6 +205,14 @@ export function RestoreBackupForm({ allowUpload = true }: { allowUpload?: boolea
 
     {preview && <section className="admin-panel">
       <h2>恢复前预览</h2>
+      {preview.visibility === "PRIVATE" ? (
+        <p><strong>恢复后仅成员可见</strong>，登录后才能浏览旅行手记和照片。</p>
+      ) : (
+        <p className="restore-visibility-warning" role="note">
+          <strong>恢复后为公开模式，任何人均可浏览旅行手记和照片。</strong>
+          {preview.visibility === "DEFAULT_PUBLIC" && "旧备份未配置有效的公开范围，将沿用历史默认值（公开）。"}
+        </p>
+      )}
       <div className="restore-count-grid">
         <div><strong>{preview.counts.places}</strong><span>旅行足迹</span></div>
         <div><strong>{preview.counts.destinations}</strong><span>未来目的地</span></div>

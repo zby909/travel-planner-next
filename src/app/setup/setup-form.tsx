@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { PreservingForm } from "@/components/preserving-form";
+import { PreservingForm, useHydrated } from "@/components/preserving-form";
 import { SUPPORTED_CURRENCY_OPTIONS } from "@/lib/money";
 import { completeInitialSetupAction, type SetupState } from "./actions";
 
@@ -9,6 +9,7 @@ const INITIAL: SetupState = { error: "" };
 
 // 首次部署引导表单：一步设置空间信息、隐私模式与管理员账号，免去命令行建号。
 export function SetupForm() {
+  const hydrated = useHydrated();
   const [state, action, pending] = useActionState(completeInitialSetupAction, INITIAL);
   return (
     <PreservingForm action={action} className="admin-form">
@@ -31,7 +32,7 @@ export function SetupForm() {
         <label>确认密码<input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
       </div>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-      <button className="button button-dark" type="submit" disabled={pending}>{pending ? "正在布置空间…" : "完成布置，进入编辑室"}</button>
+      <button className="button button-dark" type="submit" disabled={!hydrated || pending}>{pending ? "正在布置空间…" : "完成布置，进入编辑室"}</button>
     </PreservingForm>
   );
 }

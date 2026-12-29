@@ -13,11 +13,15 @@ type ChangeItem = ChangePayload["items"][number];
 type VisitUpdate = Extract<ChangePayload, { kind: "visits-update" }>["items"][number];
 
 // 单次到访沿用旧 CLI 更新方式，有多次记录时通过 visitId 精确选择。
-async function visitPatch(db: Prisma.TransactionClient, item: VisitUpdate) {
+async function visitPatch(db: Prisma.TransactionClient, item: VisitUpdate, isArchived: boolean) {
   if ([item.when, item.group, item.visitTitle, item.journal].every(value => value === undefined)) return null;
-  const visits = await db.travelMemory.findMany({ where: { id: item.visitId, placeId: item.id, deletedAt: null }, take: 2 });
+  const visits = await db.travelMemory.findMany({
+    where: { id: item.visitId, placeId: item.id, deletedAt: null }, take: 2,
+    select: { id: true, group: true, happenedAt: true, whenLabel: true, title: true, revision: true },
+  });
   if (visits.length > 1) throw Error("地点已有多次到访，请先查询 visits 列表并指定 visitId");
   if (item.visitId && !visits.length) throw Error("该到访不存在或不属于这个地点");
+  if (!visits.length && (item.isArchived ?? isArchived)) throw Error("地点已归档，请先恢复展示再新增到访");
   if (item.visitRevision !== undefined && visits[0]?.revision !== item.visitRevision) throw Error("到访记录已被修改，请重新生成导入预览");
   return {
     current: visits[0] ?? null,
@@ -71,7 +75,13 @@ export async function prepareRecordChange(payload: ChangePayload, ownerId: strin
     for (const item of payload.items) {
       if (seen.has(item.id)) throw new Error("同一批次不能重复更新相同足迹");
       seen.add(item.id);
-      const existing = await prisma.visitedPlace.findUnique({ where: { id: item.id } });
+      const existing = await prisma.visitedPlace.findUnique({
+        where: { id: item.id },
+        select: {
+          id: true, name: true, region: true, country: true, province: true, city: true,
+          latitude: true, longitude: true, mapNote: true, image: true, sortOrder: true, isArchived: true,
+        },
+      });
       if (!existing) throw new Error(`足迹不存在：${item.id}`);
       const nextName = item.name ?? existing.name;
       const nextRegion = item.region ?? existing.region;
@@ -80,7 +90,7 @@ export async function prepareRecordChange(payload: ChangePayload, ownerId: strin
         throw new Error(`另一个足迹已使用相同名称和地区：${nextName} · ${nextRegion}`);
       }
       await validateImage(item.imageId, ownerId);
-      const visit = await visitPatch(prisma, item);
+      const visit = await visitPatch(prisma, item, existing.isArchived);
       if (visit?.current) { item.visitId = visit.current.id; item.visitRevision = visit.current.revision; }
       before.push({ id: item.id, current: { ...existing, visit: visit?.current }, changes: item });
     }
@@ -162,6 +172,7 @@ export async function commitRecordChange(draftId: string, payload: ChangePayload
             await tx.visitedPlace.findFirst({ where: { id: { not: item.id }, name, region }, select: { id: true } })) {
           throw new Error(`提交冲突：另一个足迹已使用 ${name} · ${region}`);
         }
+        const visit = await visitPatch(tx, item, existing.isArchived);
         await tx.visitedPlace.update({ where: { id: item.id }, data: {
           ...(item.name !== undefined ? { name: item.name } : {}),
           ...(item.region !== undefined ? { region: item.region } : {}),
@@ -176,7 +187,6 @@ export async function commitRecordChange(draftId: string, payload: ChangePayload
           ...(item.imageId !== undefined ? { image: item.imageId ? `api/media/${item.imageId}` : "images/place-placeholder.svg" } : {}),
           ...(item.imageId !== undefined ? { coverX: 50, coverY: 50 } : {}),
         } });
-        const visit = await visitPatch(tx, item);
         if (visit?.current) {
           if (!item.visitId) throw Error("预览后已有新的到访记录，请重新生成预览并核对要修改的到访");
           const saved = await tx.travelMemory.updateMany({ where: { id: visit.current.id, revision: visit.current.revision, deletedAt: null },

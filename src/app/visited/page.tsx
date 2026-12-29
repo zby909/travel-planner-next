@@ -6,7 +6,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Icon } from "@/components/icons";
 import { coverPosition, getPlaceImageUrl, photoPreviewUrl } from "@/lib/media";
 import { getGroupLabels, getSiteSettings } from "@/lib/site-settings";
-import { requireSiteContentAccess } from "@/lib/site-access";
+import { getSiteContentAccess, requireSiteContentAccess } from "@/lib/site-access";
 import { visibleTimelineWhere } from "@/lib/content-visibility";
 import { getVisitDate, latestPlaceVisit, placeVisitGroups, visitDateSelect, VISIT_GROUPS, visitGroupLabel } from "@/lib/place-visits";
 import { buildVisitTimeline } from "@/lib/visit-timeline";
@@ -14,7 +14,14 @@ import { prisma } from "@/lib/prisma";
 import styles from "./archive.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "旅行足迹｜两个人的旅行手记" };
+
+// 匿名访客无权浏览足迹时，标题也不展示私人站名。
+export async function generateMetadata() {
+  const access = await getSiteContentAccess();
+  if (!access.allowed) return { title: "旅行足迹｜旅行手记" };
+  const settings = await getSiteSettings();
+  return { title: `旅行足迹｜${settings.siteName}` };
+}
 
 // 足迹目录用于查找地点，时间轴按日期串联每一次独立到访。
 export default async function VisitedPage({ searchParams }: { searchParams: Promise<{ q?: string; group?: string }> }) {
@@ -113,6 +120,10 @@ export default async function VisitedPage({ searchParams }: { searchParams: Prom
                       <p className={styles.group}>{visitGroupLabel(groupLabels, item.group)}</p>
                       <h4>{item.title}</h4>
                       {note ? <p className={styles.excerpt}>{note.slice(0, 150)}{note.length > 150 ? "…" : ""}</p> : null}
+                      {!item.visitId && note.length > 150 ? <details className={styles.fullNote}>
+                        <summary>展开全文</summary>
+                        <p className={styles.excerpt}>{note}</p>
+                      </details> : null}
                       <div className={`atlas-entry-links ${styles.links}`}>
                         {item.places.map(link => <Link key={link.id} href={`/visited/${encodeURIComponent(link.id)}${item.visitId ? `#visit-${item.visitId}` : ""}`}>
                           {item.visitId ? "查看这次到访" : link.name} ↗

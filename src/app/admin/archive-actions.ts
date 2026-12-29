@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireEditor } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -31,5 +30,5 @@ export async function setRecordArchiveAction(_state: ArchiveState, form: FormDat
     return { error: "内容已不存在或暂时无法保存，请刷新页面后重试" };
   }
   revalidatePath("/", "layout");
-  redirect(`/admin/${kind === "destination" ? "destinations" : "places"}/${encodeURIComponent(id)}`);
+  return { error: "" };
 }

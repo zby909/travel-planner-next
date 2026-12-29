@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireEditor } from "@/lib/auth";
+import { MAX_TIMELINE_PLACES } from "@/lib/import-schema";
 import { prisma } from "@/lib/prisma";
 
 export type TimelineFormState = { error: string };
@@ -36,7 +37,7 @@ export async function saveTimelineAction(_state: TimelineFormState, form: FormDa
     const note = field(form, "note", 4000);
     const group = groupField(form);
     const placeIds = [...new Set(form.getAll("placeIds").map(value => String(value).trim()).filter(Boolean))];
-    if (placeIds.length > 40) throw new Error("一条时间记录最多关联 40 个地点");
+    if (placeIds.length > MAX_TIMELINE_PLACES) throw new Error(`一条时间记录最多关联 ${MAX_TIMELINE_PLACES} 个地点`);
 
     await prisma.$transaction(async tx => {
       const existing = id ? await tx.timelineEntry.findUnique({ where: { id }, select: { id: true, sortOrder: true } }) : null;

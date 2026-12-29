@@ -42,12 +42,16 @@ export async function recordTravelPlanAction(_state: { error: string }, form: Fo
         if (!selected.some(item => item.id === place.id)) selected.push(place);
       }
       let recordedCount = 0;
+      let reusedRetryCount = 0;
       for (const place of selected) {
         if (repeat.has(place.id)) {
           // 一次表单对每个地点只有一个重访编号，网络重试可复用已保存的记录。
           const id = createHash("sha256").update(JSON.stringify([planId, place.id, requestId])).digest("hex").slice(0, 32);
-          const already = await tx.travelMemory.findUnique({ where: { id }, select: { id: true } });
-          if (!already) {
+          const already = await tx.travelMemory.findUnique({ where: { id }, select: { deletedAt: true } });
+          if (already?.deletedAt) throw Error(`${place.name} 的这次旅行已在回收站，可从地点详情恢复`);
+          if (already) {
+            reusedRetryCount++;
+          } else {
             await tx.travelMemory.create({ data: { id, ...visit, planId, placeId: place.id } });
             recordedCount++;
           }
@@ -63,6 +67,9 @@ export async function recordTravelPlanAction(_state: { error: string }, form: Fo
           await tx.travelMemory.create({ data: { ...visit, planId, placeId: place.id } });
           recordedCount++;
         }
+      }
+      if (recordedCount === 0 && reusedRetryCount === 0) {
+        throw Error("所选地点已在这趟计划中记录过，本次未新增到访。如需再记一次，请勾选对应地点的「再记一次」。");
       }
       await tx.travelPlan.update({ where: { id: planId }, data: { status: "COMPLETED" } });
       await tx.auditLog.create({ data: { actorId: actor.id, action: "记录旅行", entity: "旅行计划", entityId: planId, summary: `新增 ${recordedCount} 条到访记录（共选 ${selected.length} 个地点）` } });

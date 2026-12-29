@@ -147,27 +147,47 @@ async function run() {
   await page.goto(host + "/admin/destinations/new");
   await page.locator('input[name="title"]').fill("新增目的地·端到端测试");
   await page.locator('input[name="subtitle"]').fill("自动化测试地区");
-  await page.locator('input[name="seasons"]').fill("春，秋");
+  await page.locator('input[name="seasons"]').fill("春，春季，秋季");
   await page.locator('input[name="months"]').fill("4—5 月");
   await page.locator('input[name="days"]').fill("3 天");
   await page.locator(".destination-create-form details summary").click();
   await page.locator('input[name="kind"]').fill("城市");
   await page.locator('input[name="types"]').fill("城市，美食");
   await page.locator('textarea[name="spotItems"]').fill("测试老街\n测试博物馆");
-  await page.locator('textarea[name="routeItems"]').fill("测试城市 → 测试老街");
+  const roundTrip = ["大阪", "京都", "大阪"];
+  await page.locator('textarea[name="routeItems"]').fill(roundTrip.join("\n"));
   await page.getByRole("button", { name: "创建目的地" }).click();
   await page.waitForURL(url => url.pathname.startsWith("/admin/destinations/") && url.searchParams.get("created") === "1");
   const createdDestinationId = new URL(page.url()).pathname.split("/").at(-1);
+  assert((await prisma.destination.findUniqueOrThrow({ where: { id: createdDestinationId } })).routeJson === JSON.stringify(roundTrip),
+    "Creating a destination lost the repeated return stop");
   const homeResponse = await page.goto(host + "/");
   assert(homeResponse?.status() === 200 && (await page.locator("body").innerText()).includes("新增目的地·端到端测试"), "Manually created destination was not shown on home page");
   await page.locator(".editorial-filter-types").getByRole("button", { name: "美食" }).waitFor();
+  const seasonFilter = page.getByLabel("按季节筛选");
+  assert(await seasonFilter.locator("option").filter({ hasText: /^春季$/ }).count() === 1, "Duplicate season aliases were displayed");
+  await seasonFilter.selectOption("秋");
+  await page.locator(".editorial-destination").filter({ hasText: "新增目的地·端到端测试" }).waitFor();
   await page.goto(host + `/admin/destinations/${createdDestinationId}`);
   await page.getByText("预算设置 · SGD").click();
   assert((await page.locator("body").innerText()).includes("两人旅行总预算（SGD）"), "Configured currency was not applied to destination editor");
+  const guideDraft = "换封面前还没有保存的往返攻略。";
+  const guideIntro = page.locator('textarea[name="guideIntro"]');
+  const foodBudget = page.locator('input[name="budgetFood"]');
+  await guideIntro.fill(guideDraft);
+  await foodBudget.fill("60");
+  await page.locator('input[name="maxBudget"]').fill("100");
   const photoBuffer = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#628c91" } }).png().toBuffer();
   await page.locator('input[name="image"]').setInputFiles({ name: "journey.png", mimeType: "image/png", buffer: photoBuffer });
   await page.getByRole("button", { name: "保存封面照片" }).click();
-  await page.waitForURL(url => url.searchParams.get("photo") === "1");
+  await page.getByText("封面照片已更新。", { exact: true }).waitFor();
+  assert(await guideIntro.inputValue() === guideDraft && await foodBudget.inputValue() === "60", "Cover upload reset unsaved destination fields");
+  assert(await page.locator('textarea[name="routeItems"]').inputValue() === roundTrip.join("\n"), "Round-trip route was lost in the editor");
+  await page.getByRole("button", { name: "保存目的地修改" }).click();
+  await page.waitForURL(url => url.searchParams.get("saved") === "1");
+  const editedDestination = await prisma.destination.findUniqueOrThrow({ where: { id: createdDestinationId }, include: { guide: true } });
+  assert(editedDestination.routeJson === JSON.stringify(roundTrip) && editedDestination.guide?.intro === guideDraft
+    && editedDestination.budgetFood === 60, "Saving destination changes lost the return stop, guide or budget");
   await page.goto(host + "/");
   const destinationCover = await page.locator(".editorial-destination").filter({ hasText: "新增目的地·端到端测试" }).locator("img").first().getAttribute("src");
   assert(/^\/api\/media\/[a-f0-9-]{36}(\?w=960)?$/.test(destinationCover ?? ""), "Web-uploaded destination cover not present on shared wishlist");
@@ -429,13 +449,17 @@ async function run() {
   await page.locator('input[name="year"]').fill("2026");
   await page.locator('select[name="group"]').selectOption("both");
   await page.locator('input[name="title"]').fill("一起出发的春天·端到端测试");
-  await page.locator('textarea[name="note"]').fill("把新增加的足迹关联到这段旅行。");
+  const eventText = "把新增加的足迹关联到这段旅行。".repeat(12) + "\n这是摘要以外的最后一行。";
+  await page.locator('textarea[name="note"]').fill(eventText);
   await page.locator('input[name="placeIds"][value="test-town"]').check();
   await page.getByRole("button", { name: "新增时间记录" }).click();
   await page.waitForURL("**/admin/timeline?saved=1");
   await page.goto(host + "/visited");
   assert((await page.locator("body").innerText()).includes("一起出发的春天·端到端测试"), "Timeline event was not published");
   assert((await page.locator(".atlas-entry-links").allInnerTexts()).some(text => text.includes("示例小镇")), "Timeline event did not link to its visited place");
+  const eventDetails = page.locator(".atlas-entry").filter({ hasText: "一起出发的春天·端到端测试" }).locator("details");
+  await eventDetails.getByText("展开全文").click();
+  assert(await eventDetails.locator("p").innerText() === eventText, "Full timeline event or line break missing");
 
   const usersPage = await page.goto(host + "/admin/users");
   assert(usersPage?.status() === 200, "Administrator cannot manage the two private accounts");
@@ -498,6 +522,12 @@ async function run() {
   await page.getByRole("button", { name: "登录私人后台" }).click();
   await page.waitForURL("**/admin");
 
+  // 保留一张公开状态下打开的旧表单，模拟另一页已切换为私密。
+  const staleSettings = await browser.newPage({ storageState: await page.context().storageState() });
+  await staleSettings.goto(host + "/admin/settings");
+  assert(await staleSettings.locator('[name="previousVisibility"]').inputValue() === "PUBLIC", "Missing original visibility");
+  await staleSettings.locator('input[name="siteName"]').fill("来自过期页面的站名");
+
   // 私密模式同时保护页面和图片，但不影响已授权的 CLI Token。
   await page.goto(host + "/admin/settings");
   await page.locator('select[name="visibility"]').selectOption("PRIVATE");
@@ -505,7 +535,22 @@ async function run() {
   await page.waitForURL("**/admin/settings?saved=1");
   assert((await prisma.appSetting.findUnique({ where: { key: "visibility" } }))?.value === "PRIVATE", "Private visibility setting was not persisted");
 
+  await staleSettings.getByRole("button", { name: "保存站点设置" }).click();
+  await staleSettings.locator(".admin-form").getByRole("alert").filter({ hasText: "站点公开设置已被其他页面修改" }).waitFor();
+  assert((await prisma.appSetting.findUniqueOrThrow({ where: { key: "visibility" } })).value === "PRIVATE"
+    && (await prisma.appSetting.findUniqueOrThrow({ where: { key: "siteName" } })).value === "自动化旅行档案",
+    "Stale settings overwrote the private mode or partially saved other fields");
+  await staleSettings.close();
+
   const privateGuest = await browser.newPage();
+  // 同时检查服务端原始响应和浏览器页面，避免重定向掩盖初次响应中的私人站名。
+  for (const path of ["/login", "/invite/invalid-invite", "/visited"]) {
+    const raw = await privateGuest.request.get(host + path, { maxRedirects: 0 });
+    const response = await privateGuest.goto(host + path);
+    assert(response?.ok(), `Anonymous page failed to load for ${path}`);
+    const rendered = [await raw.text(), await privateGuest.title(), await privateGuest.content()].join("\n");
+    assert(!rendered.includes("自动化旅行档案") && !rendered.includes("AUTOMATED TRAVEL JOURNAL"), `Private branding leaked on ${path}`);
+  }
   for (const path of ["/", "/visited", "/visited/test-town", "/destinations/test-island"]) {
     await privateGuest.goto(host + path);
     const current = new URL(privateGuest.url());
@@ -538,6 +583,7 @@ async function run() {
   await privateGuest.locator('input[name="password"]').fill(partnerPass);
   await privateGuest.getByRole("button", { name: "登录私人后台" }).click();
   await privateGuest.waitForURL("**/visited");
+  await privateGuest.waitForFunction(() => document.title === "旅行足迹｜自动化旅行档案");
   const memberPage = await privateGuest.goto(host + "/destinations/test-island");
   assert(memberPage?.status() === 200 && (await privateGuest.locator("body").innerText()).includes("虚构岛屿·端到端测试"),
     "A logged-in partner could not return to and browse the requested private page");

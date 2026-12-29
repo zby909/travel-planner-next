@@ -34,13 +34,13 @@ function listField(form: FormData, key: string, maxItems: number, maxLength: num
 }
 
 // 解析逐行填写的路线或景点，并限制条目数量和长度。
-function lineListField(form: FormData, key: string, maxItems: number, maxLength: number): string[] {
+function lineListField(form: FormData, key: string, maxItems: number, maxLength: number, dedupe = true): string[] {
   const raw = stringField(form, key, maxItems * (maxLength + 2));
   const values = raw.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   if (values.length > maxItems || values.some(value => value.length > maxLength)) {
     throw new Error(`请检查字段「${key}」的数量或长度`);
   }
-  return [...new Set(values)];
+  return dedupe ? [...new Set(values)] : values;
 }
 
 // 解析可选经纬度并校验地理范围。
@@ -101,7 +101,7 @@ export async function saveDestinationAction(_state: FormState, form: FormData): 
     const kind = stringField(form, "kind", 80);
     const types = listField(form, "types", 12, 40);
     const seasons = listField(form, "seasons", 4, 10);
-    const route = lineListField(form, "routeItems", 60, 200);
+    const route = lineListField(form, "routeItems", 60, 200, false);
     const spots = lineListField(form, "spotItems", 60, 120);
     const guideIntro = stringField(form, "guideIntro", 4000);
     const guidePace = stringField(form, "guidePace", 2000);
@@ -184,7 +184,7 @@ export async function createDestinationAction(_state: FormState, form: FormData)
     const types = listField(form, "types", 12, 40);
     const seasons = listField(form, "seasons", 4, 10);
     const spots = lineListField(form, "spotItems", 60, 120);
-    const route = lineListField(form, "routeItems", 60, 200);
+    const route = lineListField(form, "routeItems", 60, 200, false);
     id = randomUUID();
     const data = {
       id,
@@ -266,15 +266,23 @@ export async function createPlaceAction(_state: FormState, form: FormData): Prom
   redirect(`/admin/places/${encodeURIComponent(id)}?created=1`);
 }
 
+// 公开范围及其编辑基线都必须明确提交且只有一个合法值。
+function visibilityField(form: FormData, key: "visibility" | "previousVisibility") {
+  const values = form.getAll(key);
+  const value = values[0];
+  if (values.length !== 1 || (value !== "PUBLIC" && value !== "PRIVATE")) throw new Error("站点访问模式无效，请刷新页面后重试");
+  return value;
+}
+
 // 仅允许管理员修改站点品牌、成员显示名和默认预算币种。
 export async function saveSiteSettingsAction(_state: FormState, form: FormData): Promise<FormState> {
   const actor = await requireEditor();
   if (actor.role !== "ADMIN") return { error: "只有管理员可以修改站点设置" };
   try {
     const currency = stringField(form, "currency", 3, true);
-    const visibility = stringField(form, "visibility", 10) || "PUBLIC";
+    const visibility = visibilityField(form, "visibility");
+    const previousVisibility = visibilityField(form, "previousVisibility");
     if (!isSupportedCurrency(currency)) throw new Error("暂不支持该币种");
-    if (visibility !== "PUBLIC" && visibility !== "PRIVATE") throw new Error("站点访问模式无效");
     const albumMaxPhotos = amount(form, "albumMaxPhotos", 500);
     const albumMaxMiB = amount(form, "albumMaxMiB", 256);
     if (!albumMaxPhotos || !albumMaxMiB) throw Error("相册容量需要大于零");
@@ -290,6 +298,11 @@ export async function saveSiteSettingsAction(_state: FormState, form: FormData):
       ["albumMaxMiB", String(albumMaxMiB)],
     ] as const;
     await prisma.$transaction(async tx => {
+      const stored = await tx.appSetting.findUnique({ where: { key: "visibility" }, select: { value: true } });
+      const current = stored?.value ?? "PUBLIC";
+      if (current !== previousVisibility && current !== visibility) {
+        throw new Error("站点公开设置已被其他页面修改，请刷新页面核对后再保存");
+      }
       for (const [key, value] of settings) {
         await tx.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
       }

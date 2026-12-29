@@ -19,7 +19,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user && ["ADMIN", "EDITOR"].includes(user.role)) redirect(nextPath);
   const isPublic = settings.visibility === "PUBLIC";
   return (
-    <AuthLayout name={settings.siteName} subtitle={settings.siteSubtitle} home={isPublic}>
+    <AuthLayout name={isPublic ? settings.siteName : "旅行手记"} subtitle={isPublic ? settings.siteSubtitle : "PRIVATE TRAVEL JOURNAL"} home={isPublic}>
       <h1>欢迎回来</h1>
       <p className="muted-copy">{isPublic ? "登录编辑室，继续写你们的旅行手记。" : "这是你们的私人手记，请登录后翻看。"}</p>
       {query.changed === "1" && <p className="form-success" role="status">密码已更新，请使用新密码登录。</p>}

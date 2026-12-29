@@ -73,7 +73,7 @@ export async function verifyRecordLoops({ page, browser, host, prisma, planId, d
     await page.goto(`${host}/admin/destinations/${destinationId}`);
     await page.locator('input[name="image"]').setInputFiles({ name: "new-cover.png", mimeType: "image/png", buffer: photoBuffer });
     await page.getByRole("button", { name: "保存封面照片" }).click();
-    await page.waitForURL(url => url.searchParams.get("photo") === "1");
+    await page.getByText("封面照片已更新。", { exact: true }).waitFor();
     assert.ok(await prisma.mediaAsset.findUnique({ where: { id: oldId } }), "仍被足迹引用的旧封面被误删");
 
     // 地点照片只从相册上传，选择相册已有照片作为新封面。

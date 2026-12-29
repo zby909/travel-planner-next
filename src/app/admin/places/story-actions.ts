@@ -170,15 +170,33 @@ export async function assignStoryPlaceAction(form: FormData): Promise<void> {
   redirect(editUrl(placeId, storyId, "noteSaved"));
 }
 
+type TrashState = { error: string };
+const TRASH_CONFLICT = "这条回收站记录已被修改或恢复，请刷新页面核对后再操作。";
+
+// 两种回收站操作都必须匹配页面展示时的地点、到访、手记和相册版本。
+function trashedVisitWhere(form: FormData) {
+  try {
+    const id = visitFormText(form, "visitId", 64);
+    const placeId = visitFormText(form, "placeId", 64);
+    if (!id || !placeId) return null;
+    return {
+      id, placeId, deletedAt: { not: null },
+      revision: visitFormRevision(form, "revision"),
+      albumRevision: visitFormRevision(form, "albumRevision"),
+    };
+  } catch { return null; }
+}
+
 // 恢复同一地点回收站中的到访并保留原相册地址；若地点封面为占位图则自动恢复首图。
-export async function restorePlaceVisitAction(form: FormData): Promise<void> {
+export async function restorePlaceVisitAction(_state: TrashState, form: FormData): Promise<TrashState> {
   const actor = await requireEditor();
-  const placeId = visitFormText(form, "placeId", 64);
-  const visitId = visitFormText(form, "visitId", 64);
-  await prisma.$transaction(async tx => {
-    const changed = await tx.travelMemory.updateMany({ where: { id: visitId, placeId, deletedAt: { not: null } },
+  const where = trashedVisitWhere(form);
+  if (!where) return { error: "回收站记录编号或版本无效，请刷新页面核对后再操作。" };
+  const { id: visitId, placeId } = where;
+  const restored = await prisma.$transaction(async tx => {
+    const changed = await tx.travelMemory.updateMany({ where,
       data: { deletedAt: null, revision: { increment: 1 }, albumRevision: { increment: 1 } } });
-    if (!changed.count) throw Error("这次到访已恢复或已被彻底删除");
+    if (!changed.count) return false;
     const place = await tx.visitedPlace.findUnique({ where: { id: placeId }, select: { name: true, image: true } });
     if (place?.image.includes("placeholder")) {
       const photos = await tx.travelPhoto.findMany({
@@ -193,27 +211,31 @@ export async function restorePlaceVisitAction(form: FormData): Promise<void> {
       }
     }
     await tx.auditLog.create({ data: { actorId: actor.id, action: "恢复", entity: "到访记录", entityId: visitId, summary: place?.name ?? placeId } });
+    return true;
   });
+  if (!restored) return { error: TRASH_CONFLICT };
   revalidatePlace(placeId);
   redirect(editUrl(placeId, visitId, "restored"));
 }
 
 // 只允许从回收站彻底删除到访，再按实际引用清理媒体。
-export async function purgePlaceVisitAction(form: FormData): Promise<void> {
+export async function purgePlaceVisitAction(_state: TrashState, form: FormData): Promise<TrashState> {
   const actor = await requireEditor();
-  const placeId = visitFormText(form, "placeId", 64);
-  const visitId = visitFormText(form, "visitId", 64);
+  const where = trashedVisitWhere(form);
+  if (!where) return { error: "回收站记录编号或版本无效，请刷新页面核对后再操作。" };
+  const { id: visitId, placeId } = where;
   const files = await prisma.$transaction(async tx => {
-    const visit = await tx.travelMemory.findUnique({ where: { id: visitId, placeId, deletedAt: { not: null } },
-      include: { photos: true, place: { select: { name: true } } } });
-    if (!visit) throw Error("仅能彻底删除回收站内的到访");
+    const visit = await tx.travelMemory.findUnique({ where,
+      select: { photos: { select: { mediaAssetId: true, filePath: true } }, place: { select: { name: true } } } });
+    if (!visit) return null;
     const ids = visit.photos.map(photo => photo.mediaAssetId ?? mediaIdFromPath(photo.filePath)).filter(id => id !== null);
     await tx.travelPhoto.deleteMany({ where: { memoryId: visitId } });
-    await tx.travelMemory.delete({ where: { id: visitId } });
+    await tx.travelMemory.delete({ where });
     await refreshPlaceCoverAfterRemoval(tx, placeId, ids);
     await tx.auditLog.create({ data: { actorId: actor.id, action: "彻底删除", entity: "到访记录", entityId: visitId, summary: visit.place?.name ?? placeId } });
     return releaseUnusedMedia(tx, ids);
   });
+  if (files === null) return { error: TRASH_CONFLICT };
   await removeStoredMediaFiles(files);
   revalidatePlace(placeId);
   redirect(`/admin/places/${encodeURIComponent(placeId)}?purged=1#visit-trash`);

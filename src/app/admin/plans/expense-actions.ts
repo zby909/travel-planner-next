@@ -7,6 +7,7 @@ import { requireEditor } from "@/lib/auth";
 import { EXPENSE_CATEGORIES, getExpenseCategoryLabel } from "@/lib/expenses";
 import { formatMinorMoney, parseMoneyToMinorUnits } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { parseStrictUtcDate } from "@/lib/visit-input";
 
 export type ExpenseFormState = { error: string };
 
@@ -15,15 +16,6 @@ function expenseField(form: FormData, key: string, maxLength: number, required =
   const value = String(form.get(key) ?? "").trim();
   if (value.length > maxLength || (required && !value)) throw new Error("请检查费用记录中的必填内容");
   return value;
-}
-
-// 解析可选消费日期，固定到 UTC 中午避免跨时区日期偏移。
-function expenseDate(value: string): Date | null {
-  if (!value) return null;
-  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) throw new Error("消费日期格式无效");
-  const date = new Date(`${value}T12:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new Error("消费日期不是有效日期");
-  return date;
 }
 
 // 新增或编辑旅行花费，金额和记录归属都在事务内校验。
@@ -35,7 +27,7 @@ export async function saveTravelExpenseAction(_state: ExpenseFormState, form: Fo
     const category = expenseField(form, "category", 20, true);
     if (!EXPENSE_CATEGORIES.some(item => item.value === category)) throw new Error("请选择餐饮、住宿、交通或其它分类");
     const rawAmount = expenseField(form, "amount", 24, true);
-    const spentAt = expenseDate(expenseField(form, "spentAt", 10));
+    const spentAt = parseStrictUtcDate(expenseField(form, "spentAt", 10), "消费日期格式无效", "消费日期不是有效日期");
     const note = expenseField(form, "description", 160);
     const requestedId = expenseField(form, "id", 64);
     const id = requestedId || randomUUID();

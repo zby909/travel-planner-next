@@ -153,7 +153,9 @@ export function PhotoUploader({ placeId, visitId, usage, limits }: {
       event.preventDefault();
       setDragOver(true);
     }}
-    onDragLeave={() => setDragOver(false)}
+    onDragLeave={event => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragOver(false);
+    }}
     onDrop={event => {
       event.preventDefault();
       setDragOver(false);

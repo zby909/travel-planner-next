@@ -25,10 +25,7 @@ export function CoverPreview({ title, images }: { title: string; images: string[
         aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="image" size={17} />{images.length > 1 ? images.length : null}
       </button>
-      {open && createPortal(
-        <DestinationPhotoLightbox selection={{ title, images }} onClose={() => setOpen(false)} />,
-        document.body,
-      )}
+      {open && <DestinationPhotoLightbox selection={{ title, images }} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -94,7 +91,7 @@ export function DestinationPhotoLightbox({ selection, onClose, initialIndex = 0 
     };
   }, [count]);
 
-  if (count === 0) return null;
+  if (count === 0 || typeof document === "undefined") return null;
 
   // 手指水平滑动时切换相邻照片，忽略纵向滚动和双指缩放手势。
   function handleTouchEnd(clientX: number | undefined, clientY: number | undefined) {
@@ -110,7 +107,7 @@ export function DestinationPhotoLightbox({ selection, onClose, initialIndex = 0 
 
   const activeTitle = selection.titles?.[index] || selection.title;
 
-  return (
+  return createPortal(
     <div className="cinematic-lightbox-overlay" role="presentation" onClick={event => {
       if (event.target === event.currentTarget) onClose();
     }}>
@@ -164,6 +161,7 @@ export function DestinationPhotoLightbox({ selection, onClose, initialIndex = 0 
           <span aria-live="polite">{String(index + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

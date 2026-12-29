@@ -9,6 +9,7 @@ import { mediaIdFromPath, releaseUnusedMedia } from "@/lib/media-lifecycle";
 import { prisma } from "@/lib/prisma";
 import { parseGuideUrl } from "@/lib/guide-url";
 import { isSupportedCurrency } from "@/lib/money";
+import { parseStrictUtcDate } from "@/lib/visit-input";
 
 export type PlanFormState = { error: string };
 
@@ -23,12 +24,7 @@ function field(form: FormData, key: string, maxLength: number, required = false)
 
 // 解析可选日期，固定到 UTC 中午以避免不同时区发生日期偏移。
 function optionalDate(form: FormData, key: string): Date | null {
-  const value = field(form, key, 10);
-  if (!value) return null;
-  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) throw new Error(`${key} 日期格式无效`);
-  const date = new Date(`${value}T12:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new Error(`${key} 不是有效日期`);
-  return date;
+  return parseStrictUtcDate(field(form, key, 10), `${key} 日期格式无效`, `${key} 不是有效日期`);
 }
 
 // 校验外部攻略地址，禁止脚本协议和带有凭证的 URL。
@@ -206,7 +202,7 @@ export async function saveTravelGuideLinkAction(_state: PlanFormState, form: For
   redirect(`/admin/plans/${encodeURIComponent(planId)}?guideSaved=1&guideId=${encodeURIComponent(linkId)}`);
 }
 
-// 删除一条外部攻略入口，但不触碰 Stack-Nest 上的原始页面。
+// 删除一条外部攻略入口，但不触碰原始外部页面。
 export async function deleteTravelGuideLinkAction(form: FormData): Promise<void> {
   const actor = await requireEditor();
   const id = String(form.get("id") ?? "").trim();

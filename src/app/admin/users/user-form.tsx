@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useSyncExternalStore } from "react";
-import { PreservingForm } from "@/components/preserving-form";
+import { PreservingForm, useHydrated } from "@/components/preserving-form";
 import {
   createAccountAction,
   createPartnerInviteAction,
@@ -23,7 +23,7 @@ export function PartnerInvitePanel({
 }) {
   const origin = useSyncExternalStore(subscribeOrigin, () => window.location.origin, () => "");
   const [state, action, pending] = useActionState(createPartnerInviteAction, INITIAL_INVITE);
-  const [copied, setCopied] = useState(false);
+  const [copiedToken, setCopiedToken] = useState("");
   const [copyError, setCopyError] = useState("");
   const inviteUrl = state.token ? `${origin}/invite/${state.token}` : "";
 
@@ -33,9 +33,9 @@ export function PartnerInvitePanel({
     setCopyError("");
     try {
       await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
+      setCopiedToken(state.token);
     } catch {
-      setCopied(false);
+      setCopiedToken("");
       setCopyError("浏览器未能写入剪贴板，请直接选中上方链接复制发给对方。");
     }
   }
@@ -56,7 +56,7 @@ export function PartnerInvitePanel({
         </div>
         {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
         <div className="admin-save-row">
-          <button className="button button-dark" type="submit" disabled={pending}>
+          <button className="button button-dark" type="submit" disabled={!origin || pending}>
             {pending ? "生成中…" : existingInvite.active || state.token ? "重新生成邀请链接" : "生成 24 小时邀请链接"}
           </button>
         </div>
@@ -66,7 +66,7 @@ export function PartnerInvitePanel({
           <strong>请复制发给另一半（仅本次显示，使用一次后自动失效）</strong>
           <textarea readOnly rows={2} value={inviteUrl} aria-label="伴侣一次性邀请链接" />
           <div className="admin-save-row">
-            <button type="button" className="button button-dark" onClick={() => { void copyInvite(); }}>{copied ? "已复制邀请链接" : "复制邀请链接"}</button>
+            <button type="button" className="button button-dark" onClick={() => { void copyInvite(); }}>{copiedToken === state.token ? "已复制邀请链接" : "复制邀请链接"}</button>
           </div>
           {copyError ? <p className="form-error" role="alert">{copyError}</p> : null}
         </div>
@@ -82,6 +82,7 @@ export function PartnerInvitePanel({
 
 // 为第二位私人维护者提供独立密码和编辑权限的手动账号创建表单。
 export function AccountCreateForm() {
+  const hydrated = useHydrated();
   const [state, action, pending] = useActionState(createAccountAction, { error: "" } satisfies FormState);
   return <PreservingForm action={action} className="admin-panel admin-form">
     <h2>或者直接为其创建账号</h2>
@@ -93,6 +94,6 @@ export function AccountCreateForm() {
       <label>确认密码<input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
     </div>
     {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-    <button className="button button-dark" type="submit" disabled={pending}>{pending ? "创建中…" : "创建编辑账号"}</button>
+    <button className="button button-dark" type="submit" disabled={!hydrated || pending}>{pending ? "创建中…" : "创建编辑账号"}</button>
   </PreservingForm>;
 }

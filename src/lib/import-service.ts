@@ -34,9 +34,10 @@ export async function prepareImport(payload: unknown, ownerId: string) {
         if (placeKeys.has(key)) throw new Error(`导入批次中存在重复地点：${item.name}`);
         placeKeys.add(key);
       }
-      const existing = await prisma.visitedPlace.findFirst({ where: { name: item.name, region: item.region }, select: { id: true } });
+      const existing = await prisma.visitedPlace.findFirst({ where: { name: item.name, region: item.region }, select: { isArchived: true } });
       if (item.append) {
         if (!existing) throw Error(`没有找到要追加到访的地点：${item.name} · ${item.region}`);
+        if (existing.isArchived) throw Error(`${item.name} 已归档，请先恢复展示再追加到访`);
         warnings.push(`${item.name}：将保留既有记录并新增一次到访`);
       } else if (existing) warnings.push(`${item.name}：地点已存在，确认导入后将跳过，避免覆盖现有数据`);
       if (item.latitude === undefined && !existing) {
@@ -85,7 +86,7 @@ export async function commitImport(draftId: string, ownerId: string) {
   const result = await prisma.$transaction(async tx => {
     // Atomic compare-and-set prevents two concurrent commits of the same draft.
     const locked = await tx.importDraft.updateMany({
-      where: { id: draftId, ownerId, status: "PREPARED", expiresAt: { gt: new Date() } },
+      where: { id: draftId, ownerId, kind: data.kind, status: "PREPARED", expiresAt: { gt: new Date() } },
       data: { status: "COMMITTING" },
     });
     if (locked.count !== 1) throw new Error("草稿已被其他请求提交，请勿重复执行");
@@ -95,8 +96,11 @@ export async function commitImport(draftId: string, ownerId: string) {
     if (data.kind === "visits") {
       let sortOrder = (await tx.visitedPlace.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? -1;
       for (const item of data.items) {
-        const existing = await tx.visitedPlace.findFirst({ where: { name: item.name, region: item.region } });
+        const existing = await tx.visitedPlace.findFirst({
+          where: { name: item.name, region: item.region }, select: { id: true, isArchived: true },
+        });
         if (item.append && !existing) throw Error(`提交时未找到地点：${item.name} · ${item.region}`);
+        if (item.append && existing?.isArchived) throw Error(`${item.name} 已归档，请先恢复展示再追加到访`);
         if (existing && !item.append) { skipped.push(item.name); continue; }
         const place = existing ?? await tx.visitedPlace.create({
           data: {

@@ -280,7 +280,8 @@ export function SiteSettingsForm({ settings }: { settings: SiteSettings }) {
     </section>
     <section className="admin-panel">
       <h2>站点访问权限</h2>
-      <label>公开方式<select name="visibility" defaultValue={settings.visibility}>
+      <input type="hidden" name="previousVisibility" value={settings.visibility} />
+      <label>公开方式<select key={settings.visibility} name="visibility" required defaultValue={settings.visibility}>
         <option value="PUBLIC">公开展示 · 任何人都可以浏览</option>
         <option value="PRIVATE">仅情侣成员可见 · 需要登录</option>
       </select></label>

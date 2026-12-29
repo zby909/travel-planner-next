@@ -9,7 +9,12 @@ import { CoverPreview } from "@/components/destination-photo-lightbox";
 import { formatMoney } from "@/lib/format";
 import { destinationImages, photoPreviewUrl } from "@/lib/media";
 
-const SEASON_ORDER: Record<string, number> = { 春: 0, 春季: 0, 夏: 1, 夏季: 1, 秋: 2, 秋季: 2, 冬: 3, 冬季: 3 };
+const SEASON_ORDER: Record<string, number> = { 春: 0, 夏: 1, 秋: 2, 冬: 3 };
+
+// 仅合并四季的长短写法，其他自定义季节名称保持原样。
+function normalizeSeason(value: string) {
+  return value.replace(/^([春夏秋冬])季$/, "$1");
+}
 
 export type DestinationExplorerItem = {
   id: string;
@@ -41,10 +46,11 @@ export function DestinationExplorer({ destinations }: { destinations: Destinatio
   const [sort, setSort] = useState("recommend");
   const kindFilters = useMemo(() => [
     { label: "全部旅程", value: "全部" },
-    ...[...new Set(destinations.flatMap(item => item.types.length ? item.types : [item.kind]).filter(Boolean))].sort().map(value => ({ label: value, value })),
+    ...[...new Set(destinations.flatMap(item => item.types.length ? item.types : [item.kind]).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "zh-CN")).map(value => ({ label: value, value })),
   ], [destinations]);
   const seasonFilters = useMemo(() =>
-    [...new Set(destinations.flatMap(item => item.seasons).filter(Boolean))]
+    [...new Set(destinations.flatMap(item => item.seasons).filter(Boolean).map(normalizeSeason))]
       .sort((a, b) => (SEASON_ORDER[a] ?? 99) - (SEASON_ORDER[b] ?? 99) || a.localeCompare(b, "zh-CN")),
   [destinations]);
   const currencies = [...new Set(destinations.filter(item => item.pickBudget > 0).map(item => item.currency))];
@@ -58,7 +64,7 @@ export function DestinationExplorer({ destinations }: { destinations: Destinatio
   const visibleDestinations = useMemo(() => {
     const filtered = destinations.filter(item =>
       (kind === "全部" || (item.types.length ? item.types : [item.kind]).includes(kind)) &&
-      (season === "全部" || item.seasons.includes(season)) &&
+      (season === "全部" || item.seasons.some(value => normalizeSeason(value) === season)) &&
       (!comparableCurrency || budget === 0 || (item.pickBudget > 0 && item.pickBudget <= budget))
     );
     filtered.sort((a, b) => {
@@ -86,7 +92,7 @@ export function DestinationExplorer({ destinations }: { destinations: Destinatio
           ))}
         </div>
         <div className="editorial-filter-options">
-          <label><span className="sr-only">按季节筛选</span><select value={season} onChange={event => setSeason(event.target.value)}><option value="全部">所有季节</option>{seasonFilters.map(value => <option value={value} key={value}>{value.endsWith("季") ? value : `${value}季`}</option>)}</select></label>
+          <label><span className="sr-only">按季节筛选</span><select value={season} onChange={event => setSeason(event.target.value)}><option value="全部">所有季节</option>{seasonFilters.map(value => <option value={value} key={value}>{Object.hasOwn(SEASON_ORDER, value) ? `${value}季` : value}</option>)}</select></label>
           {comparableCurrency && <label><span className="sr-only">按预算筛选</span><select value={budget} onChange={event => setBudget(Number(event.target.value))}><option value={0}>预算不限</option>{budgetOptions.map(value => <option value={value} key={value}>≤ {formatMoney(value, comparableCurrency)}</option>)}</select></label>}
           <label><span className="sr-only">排序方式</span><select value={sort === "cheap" && !comparableCurrency ? "recommend" : sort} onChange={event => setSort(event.target.value)}><option value="recommend">默认排序</option>{comparableCurrency && <option value="cheap">预算由低到高</option>}<option value="short">天数由少到多</option></select></label>
         </div>

@@ -6,9 +6,9 @@ import { issueTokenAction, revokeTokenAction } from "./actions";
 
 const choices = [
   ["visits:read", "读取已有足迹与时间轴"],
-  ["visits:write", "新增/更新旅行足迹与时间轴"],
+  ["visits:write", "新增/更新旅行足迹与时间轴（预览足迹更新或时间轴导入需同时勾选读取已有足迹与时间轴）"],
   ["destinations:read", "读取未来目的地"],
-  ["destinations:write", "导入未来想去"],
+  ["destinations:write", "导入未来想去（预览更新需同时勾选读取未来目的地）"],
   ["media:write", "上传配图（经确认后公开）"],
 ];
 

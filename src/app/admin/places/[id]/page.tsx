@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireEditor } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PlaceEditForm } from "@/components/admin-forms";
+import { HashDetails } from "@/components/hash-details";
 import { RecordArchiveForm } from "@/components/record-archive-form";
 import { mediaIdFromPath } from "@/lib/media-lifecycle";
 import { getGroupLabels, getSiteSettings } from "@/lib/site-settings";
@@ -23,7 +24,9 @@ export default async function AdminPlaceEdit({ params, searchParams }: Props) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const [data, settings, usage] = await Promise.all([
     prisma.visitedPlace.findUnique({ where: { id }, include: {
-      visits: { select: { ...visitDateSelect, title: true, deletedAt: true, _count: { select: { photos: true } } } },
+      visits: { select: {
+        ...visitDateSelect, title: true, deletedAt: true, revision: true, albumRevision: true, _count: { select: { photos: true } },
+      } },
       _count: { select: { timeline: true } },
     } }),
     getSiteSettings(),
@@ -85,14 +88,17 @@ export default async function AdminPlaceEdit({ params, searchParams }: Props) {
         groupLabels={groupLabels} cover={{ mediaId: mediaIdFromPath(data.image), x: data.coverX, y: data.coverY }}
         usage={usage} limits={limits} status={status} />
     </div>
-    <VisitTrash placeId={id} visits={trashed.map(item => ({ id: item.id, title: item.title, label: getVisitDate(item).label, photos: item._count.photos }))} />
-    <details className="admin-disclosure place-more-options" id="place-info">
+    <VisitTrash placeId={id} visits={trashed.map(item => ({
+      id: item.id, title: item.title, label: getVisitDate(item).label, photos: item._count.photos,
+      revision: item.revision, albumRevision: item.albumRevision,
+    }))} />
+    <HashDetails className="admin-disclosure place-more-options" id="place-info">
       <summary>地点信息与地图设置</summary>
       <div className="place-settings">
         <PlaceEditForm data={data} />
         <RecordArchiveForm key={String(data.isArchived)} id={id} kind="place" isArchived={data.isArchived}
           relatedCount={data._count.timeline + visits.length} />
       </div>
-    </details>
+    </HashDetails>
   </main>;
 }

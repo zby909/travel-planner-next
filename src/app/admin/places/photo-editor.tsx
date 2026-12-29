@@ -7,6 +7,7 @@ import { getPlacePhotoUrl, photoPreviewUrl } from "@/lib/media";
 import { deletePlaceStoryPhotoAction, setPlaceCoverFromAlbumAction } from "./story-actions";
 import { saveVisitAlbumAction } from "./album-actions";
 import { useEditorReady } from "./use-visit-draft";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 import styles from "./photo-editor.module.css";
 
 export type EditablePhoto = {
@@ -44,6 +45,7 @@ export function PhotoEditor({ placeId, visitId, revision, photos, cover }: {
   const [draft, setDraft] = useState<{ base: EditablePhoto[]; items: EditablePhoto[]; revision: number } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dismissedError, setDismissedError] = useState(false);
+  useUnsavedGuard(Boolean(draft));
   // 兼容末尾追加新图或单独删图：只要剩余原图的服务端元数据与相对顺序未变，就保留本地未保存的配文与排序。
   const currentById = new Map(photos.map(photo => [photo.id, photo]));
   const baseIds = new Set(draft?.base.map(photo => photo.id) ?? []);

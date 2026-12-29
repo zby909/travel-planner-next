@@ -11,7 +11,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 export function CoverUploadForm({ id, imageUrl }: {
   id: string; imageUrl: string;
 }) {
-  const [state, action, pending] = useActionState(uploadCoverAction, { error: "" });
+  const [state, action, pending] = useActionState(uploadCoverAction, { error: "", saved: false });
   const [clientError, setClientError] = useState("");
   const error = clientError || state.error;
   return <form action={action} className="admin-panel admin-form">
@@ -33,6 +33,7 @@ export function CoverUploadForm({ id, imageUrl }: {
     }} /></label>
     <p className="muted-copy">支持 JPG、PNG、WebP、AVIF，最大 8 MiB。自动压缩并删除 GPS/EXIF；封面遵循站点的公开/私密和归档设置。</p>
     {error && <p className="form-error" role="alert">{error}</p>}
+    {!error && state.saved && <p className="form-success" role="status">封面照片已更新。</p>}
     <div className="admin-save-row"><button className="button button-dark" type="submit" disabled={pending || Boolean(clientError)}>{pending ? "上传中…" : "保存封面照片"}</button></div>
   </form>;
 }

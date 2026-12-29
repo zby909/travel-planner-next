@@ -18,6 +18,7 @@ export type BackupPreview = {
   createdAt: string;
   expiresAt: string;
   sha256: string;
+  visibility: "PUBLIC" | "PRIVATE" | "DEFAULT_PUBLIC";
   counts: { destinations: number; places: number; timeline: number; users: number; photos: number; plans: number; memories: number; expenses: number };
   images: { legacy: number; uploads: number };
   warnings: string[];
@@ -127,7 +128,9 @@ async function inspectDatabase(path: string, uploads: ReadonlyMap<string, number
     await db.visitedPlace.findFirst({ select: { isArchived: true } });
     // Verify that a bundle uses this application's schema rather than an unrelated SQLite file.
     await db.apiToken.count();
-    await db.appSetting.count();
+    const setting = await db.appSetting.findUnique({ where: { key: "visibility" }, select: { value: true } });
+    const visibility: BackupPreview["visibility"] = setting?.value === "PRIVATE" || setting?.value === "PUBLIC"
+      ? setting.value : "DEFAULT_PUBLIC";
     const inconsistent = assets.filter(asset => !/^[a-f0-9-]{36}$/i.test(asset.id) || asset.fileName !== `${asset.id}.webp` ||
       uploads.get(`uploads/${asset.fileName}`) !== asset.byteSize).length;
     // 中间版本归档了原文但缺少照片归属，以旧手记编号确认是否仍有合并记录。
@@ -136,7 +139,7 @@ async function inspectDatabase(path: string, uploads: ReadonlyMap<string, number
       WHERE s.key = 'legacy_place_notes_20261107' AND note.type = 'object'
         AND NOT EXISTS (SELECT 1 FROM TravelMemory m WHERE m.id = json_extract(note.value, '$.id'))
       LIMIT 1`;
-    return { counts: { destinations, places, timeline, users, photos: assets.length, plans, memories, expenses }, inconsistent, hasMergedNotes: merged.length > 0 };
+    return { visibility, counts: { destinations, places, timeline, users, photos: assets.length, plans, memories, expenses }, inconsistent, hasMergedNotes: merged.length > 0 };
   } finally { await db.$disconnect(); }
 }
 export async function isBlankForRestore() {
@@ -193,7 +196,7 @@ async function prepareRestoreSource(source: Buffer | string, fileName: string, u
       if (header.toString() !== "SQLite format 3\0") throw Error("不是有效的 SQLite 数据库");
     } finally { await handle.close(); }
     const upgraded = await migrateBackupDatabase(dbPath);
-    const { counts, inconsistent, hasMergedNotes } = await inspectDatabase(dbPath, extracted.uploads);
+    const { visibility, counts, inconsistent, hasMergedNotes } = await inspectDatabase(dbPath, extracted.uploads);
     if (inconsistent && extracted.hasManifest) throw Error("备份中的受管图片与数据库记录不符，请检查源站并重新导出");
     const { sha256 } = await fileChecksum(dbPath);
     const warnings: string[] = upgraded ? ["旧版数据库已在隔离副本完成升级，当前站点尚未改变"] : [];
@@ -205,7 +208,7 @@ async function prepareRestoreSource(source: Buffer | string, fileName: string, u
       id, createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
       sha256,
-      counts, images, warnings, status: "PREPARED",
+      visibility, counts, images, warnings, status: "PREPARED",
     };
     await writeFile(join(folder, "manifest.json"), JSON.stringify({ ...preview, ownerId: userId }), { flag: "wx", mode: 0o600 });
     const value = JSON.stringify({ at: preview.createdAt, sha256, photos: counts.photos });

@@ -4,31 +4,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
-import sharp from "sharp";
+import { encodeStaticImage } from "@/lib/image-encode";
 import { prisma } from "@/lib/prisma";
 import { getUploadDirectory } from "@/lib/media-storage";
 import { getPlaceAlbumLimits, getPlaceAlbumUsage } from "@/lib/place-album";
 import { PHOTO_MAX_BYTES } from "@/lib/place-album-limits";
 
-// 校验图片格式并压缩为 WebP，支持 JPG/PNG/WebP/AVIF，重编码默认删除 GPS/EXIF 元数据。
-async function compressPhoto(file: File) {
-  if (file.size < 20 || file.size > PHOTO_MAX_BYTES ||
-      !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
-    throw Error("仅支持 JPG、PNG、WebP、AVIF，单张照片不能超过 20 MiB");
-  }
-  try {
-    const image = sharp(Buffer.from(await file.arrayBuffer()), {
-      limitInputPixels: 40_000_000, failOn: "error",
-    });
-    const meta = await image.metadata();
-    const isAvif = meta.format === "heif" && meta.compression === "av1";
-    if ((!["jpeg", "png", "webp"].includes(meta.format ?? "") && !isAvif) || (meta.pages ?? 1) !== 1) throw Error();
-    return image.rotate().resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82, effort: 4 }).toBuffer({ resolveWithObject: true });
-  } catch {
-    throw Error("图片无法处理，请选择非动态 JPG、PNG、WebP 或 AVIF 文件");
-  }
-}
+const PHOTO_INPUT_ERROR = "仅支持 JPG、PNG、WebP、AVIF，单张照片不能超过 20 MiB";
 
 // 校验上传请求是否已经成功入库，弱网重试时不重复添加照片。
 async function existingPlacePhoto(photoId: string, placeId: string, visitId: string, ownerId: string) {
@@ -48,7 +30,10 @@ export async function uploadPlacePhoto(placeId: string, visitId: string, ownerId
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(photoId))
     throw Error("照片请求编号无效");
   if (await existingPlacePhoto(photoId, placeId, visitId, ownerId)) return { photoId };
-  const { data: compressed, info } = await compressPhoto(file);
+  const { data: compressed, info } = await encodeStaticImage(file, {
+    maxBytes: PHOTO_MAX_BYTES, allowAvif: true, sizeError: PHOTO_INPUT_ERROR, mimeError: PHOTO_INPUT_ERROR,
+    invalidError: "图片无法处理，请选择非动态 JPG、PNG、WebP 或 AVIF 文件",
+  });
   const fileName = `${photoId}.webp`;
   const directory = getUploadDirectory();
   await mkdir(directory, { recursive: true });
@@ -89,7 +74,7 @@ export async function uploadPlacePhoto(placeId: string, visitId: string, ownerId
       });
       if (place.image.includes("placeholder")) {
         await tx.visitedPlace.update({ where: { id: placeId },
-          data: { image: `api/media/${photoId}` } });
+          data: { image: `api/media/${photoId}`, coverX: 50, coverY: 50 } });
       }
       await tx.auditLog.create({
         data: { actorId: ownerId, action: "上传", entity: "足迹照片", entityId: photoId, summary: place.name },
@@ -102,6 +87,7 @@ export async function uploadPlacePhoto(placeId: string, visitId: string, ownerId
   revalidatePath("/");
   revalidatePath("/visited");
   revalidatePath(`/visited/${placeId}`);
+  revalidatePath("/admin");
   revalidatePath("/admin/places");
   revalidatePath(`/admin/places/${placeId}`);
   return { photoId };

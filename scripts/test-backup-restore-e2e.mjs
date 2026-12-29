@@ -59,7 +59,7 @@ async function request(path, options = {}, code = 200, authorized = true) {
   check(res.status === code, path + ": HTTP " + res.status + " instead of " + code + " " + JSON.stringify(body));
   return body;
 }
-async function chunkedPreview(bytes, filename, verifyResume = false) {
+async function chunkedPreview(bytes, filename, verifyResume = false, expectedStatus = 200) {
   const chunkSize = 512 * 1024;
   const chunks = [];
   for (let offset = 0; offset < bytes.length; offset += chunkSize)
@@ -72,6 +72,11 @@ async function chunkedPreview(bytes, filename, verifyResume = false) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata),
   });
   check(session.chunkCount === chunks.length, "Chunk count incorrect");
+  // 对同一上传任务分别验证缺块、损坏和成功合并时的响应。
+  const finalize = code => request("/api/admin/restore/upload/finalize", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uploadId: session.uploadId }),
+  }, code);
   if (verifyResume) {
     const firstHash = chunkHashes[0];
     await request("/api/admin/restore/upload/chunk", {
@@ -86,6 +91,8 @@ async function chunkedPreview(bytes, filename, verifyResume = false) {
         "X-Chunk-Index": "0", "X-Chunk-SHA256": firstHash },
       body: chunks[0],
     });
+    const incomplete = await finalize(400);
+    check(incomplete.error && incomplete.resumable === true, "Missing chunks should allow resuming the upload");
     session = await request("/api/admin/restore/upload/init", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(metadata),
     });
@@ -100,11 +107,31 @@ async function chunkedPreview(bytes, filename, verifyResume = false) {
       body: chunks[index],
     });
   }
-  return request("/api/admin/restore/upload/finalize", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ uploadId: session.uploadId }),
-  });
+  const result = await finalize(expectedStatus);
+  if (expectedStatus === 400) {
+    check(result.error && result.resumable === false, "Invalid ZIP must not promise a resumable upload");
+    check(!existsSync(join(target, "restore-staging", "upload-chunks", session.uploadId)), "Invalid ZIP left upload chunks behind");
+  }
+  return result;
 }
+// 只打包合成的空库，分别检查显式公开、私密设置，不占用后续大备份的预览名额。
+async function verifyVisibilityPreviews(path) {
+  for (const value of ["PUBLIC", "PRIVATE"]) {
+    const settingsDb = db("file:" + path.replaceAll("\\", "/"));
+    try {
+      await settingsDb.appSetting.upsert({ where: { key: "visibility" }, update: { value }, create: { key: "visibility", value } });
+    } finally { await settingsDb.$disconnect(); }
+    const archive = new yazl.ZipFile();
+    archive.addBuffer(await readFile(path), "travel.db");
+    archive.end();
+    const chunks = [];
+    for await (const chunk of archive.outputStream) chunks.push(chunk);
+    const preview = await chunkedPreview(Buffer.concat(chunks), "visibility.zip");
+    check(preview.visibility === value && /^[a-f0-9-]{36}$/.test(preview.id), `Incorrect backup visibility for ${value}`);
+    await rm(join(target, "restore-staging", preview.id), { recursive: true, force: true });
+  }
+}
+
 async function waitReady() {
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(host + "/api/health", { signal: AbortSignal.timeout(1100) })).ok) return; } catch {}
@@ -139,12 +166,15 @@ async function run() {
   await mkdir(source, { recursive: true });
   migrate(targetUrl);
   migrate(sourceUrl);
+  const visibilityPath = join(base, "visibility.db");
+  await copyFile(join(source, "travel.db"), visibilityPath);
   const targetDb = db(targetUrl);
   const sourceDb = db(sourceUrl);
   try {
     await targetDb.user.create({
       data: { id, username: "new_admin", displayName: "站点新管理员", role: "ADMIN", passwordHash: "scrypt-v1:new-hash" },
     });
+    await targetDb.appSetting.create({ data: { key: "visibility", value: "PRIVATE" } });
     await targetDb.authSession.create({
       data: { userId: id, tokenHash: createHash("sha256").update(token).digest("hex"),
         expiresAt: new Date(Date.now() + 3600_000) },
@@ -190,7 +220,10 @@ async function run() {
     await request("/api/admin/restore/upload/init", { method: "POST", headers: { Origin: "https://evil.example", "Content-Type": "application/json" }, body: "{}" }, 403);
     // 模拟上次上传在创建目录后中断，新任务仍能开始并正常续传。
     await mkdir(join(target, "restore-staging", "upload-chunks", randomUUID()), { recursive: true });
+    await chunkedPreview(Buffer.alloc(512), "corrupt.zip", false, 400);
+    await verifyVisibilityPreviews(visibilityPath);
     const preview = await chunkedPreview(await readFile(backup), "restore-test.zip", true);
+    check(preview.visibility === "DEFAULT_PUBLIC", "Legacy backup without visibility must override the private target with the public default");
     check(preview.counts.places === 1 && preview.counts.destinations === 1 && preview.counts.users === 1 && preview.counts.memories === 2,
       "Preview data counts incorrect");
     check(preview.images.legacy === 2 && preview.images.uploads === 6, "Restore archive photos missing");

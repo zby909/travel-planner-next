@@ -22,10 +22,7 @@ export const SUPPORTED_CURRENCY_OPTIONS = [
 
 export type SupportedCurrency = (typeof SUPPORTED_CURRENCY_OPTIONS)[number]["code"];
 
-export const SUPPORTED_CURRENCIES: readonly [SupportedCurrency, ...SupportedCurrency[]] = [
-  "CNY", "USD", "SGD", "EUR", "GBP", "JPY", "AUD", "CAD", "HKD", "TWD",
-  "KRW", "THB", "MYR", "IDR", "VND", "PHP", "INR", "NZD", "CHF",
-];
+export const SUPPORTED_CURRENCIES = SUPPORTED_CURRENCY_OPTIONS.map(option => option.code) as [SupportedCurrency, ...SupportedCurrency[]];
 
 const CURRENCY_FRACTION_DIGITS: Readonly<Record<string, number>> = Object.fromEntries(
   SUPPORTED_CURRENCY_OPTIONS.map(option => [option.code, option.fractionDigits]),

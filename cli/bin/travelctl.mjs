@@ -174,6 +174,10 @@ function getFlag(args, name) {
     const index = args.indexOf(name);
     return index === -1 ? null : args[index + 1] ?? null;
 }
+// JSON 解析后的对象不包含数组、原始值或 null。
+function isJsonObject(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 async function api(path, options = {}, session) {
     const auth = session ?? await readConfig();
     if (!auth.server || !auth.token)
@@ -194,11 +198,20 @@ async function api(path, options = {}, session) {
     catch (cause) {
         fail(`请求失败：${cause instanceof Error ? cause.message : "网络错误"}`);
     }
-    const result = await response.json().catch(() => ({}));
+    const text = await response.text();
+    let result;
+    try {
+        result = JSON.parse(text);
+    }
+    catch {
+        result = null;
+    }
     if (!response.ok) {
-        const message = result && typeof result === "object" && "error" in result
-            ? String(result.error) : "request failed";
+        const message = isJsonObject(result) && typeof result.error === "string" ? result.error : "request failed";
         fail(`HTTP ${response.status}: ${message.replaceAll(auth.token, "[redacted]")}`);
+    }
+    if (!isJsonObject(result) || Object.keys(result).length === 0) {
+        fail(`HTTP ${response.status} 响应不是有效的非空 JSON 对象，请检查网站地址及反向代理配置`);
     }
     return result;
 }
@@ -217,9 +230,11 @@ async function prepare(kind, filePath) {
     const result = await api("/api/v1/imports/prepare", {
         method: "POST", data: { kind, items },
     });
+    if (typeof result.draftId !== "string" || !result.draftId.trim())
+        fail("服务器未返回有效的草稿 ID，请检查导入预览响应");
     output(result);
     const summaryHint = kind === "visits" || kind === "destinations" ? "items 和 warnings" : "before/current、changes 和 warnings";
-    console.error(`请检查 ${summaryHint}。确认后执行：travelctl import commit ${String(result.draftId)} --confirm`);
+    console.error(`请检查 ${summaryHint}。确认后执行：travelctl import commit ${result.draftId} --confirm`);
 }
 async function main() {
     const args = process.argv.slice(2);
@@ -249,10 +264,12 @@ async function main() {
         if (!/^trv_[A-Za-z0-9_-]{43}$/.test(token))
             fail("Token 格式不正确");
         const profile = await api("/api/v1/me", {}, { server, token });
+        const user = profile.user;
+        if (!isJsonObject(user) || typeof user.username !== "string" || !user.username.trim()) {
+            fail("服务器未返回有效的用户名，未保存授权凭据");
+        }
         await saveConfig(server, token);
-        const user = profile.user && typeof profile.user === "object" && "username" in profile.user
-            ? String(profile.user.username) : "已授权用户";
-        console.log(`已连接 ${server}（${user}）。本地凭据已保存。`);
+        console.log(`已连接 ${server}（${user.username.trim()}）。本地凭据已保存。`);
         if (process.platform === "win32")
             console.log("Windows 使用当前用户 DPAPI 加密 Token。");
         return;

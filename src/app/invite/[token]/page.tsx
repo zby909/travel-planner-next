@@ -14,9 +14,10 @@ export const metadata = {
 export default async function PartnerInvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const [invite, settings] = await Promise.all([inspectPartnerInvite(token), getSiteSettings()]);
+  const hideBrand = !invite && settings.visibility === "PRIVATE";
 
   return (
-    <AuthLayout name={settings.siteName} subtitle={settings.siteSubtitle}>
+    <AuthLayout name={hideBrand ? "旅行手记" : settings.siteName} subtitle={hideBrand ? "PRIVATE TRAVEL JOURNAL" : settings.siteSubtitle}>
       {invite ? (
         <>
           <h1 className="invite-title">{invite.inviterName} 邀请你一起写旅行手记</h1>

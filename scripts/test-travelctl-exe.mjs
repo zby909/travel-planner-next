@@ -16,6 +16,7 @@ const uploadedImageId = "01234567-89ab-4cde-8f01-23456789abcd";
 const drafts = new Map();
 const actions = [];
 let revoked = false;
+let returnHtml = false;
 let nextDraft = 1;
 const temp = await mkdtemp(join(tmpdir(), "travelctl-exe-test-"));
 let server;
@@ -44,6 +45,10 @@ async function handle(req, res) {
   res.setHeader("Content-Type", "application/json");
   const send = (status, json) => { res.statusCode = status; res.end(JSON.stringify(json)); };
   if (req.headers.authorization !== `Bearer ${token}` || revoked) return send(401, { error: "unauthorized" });
+  if (returnHtml) {
+    res.setHeader("Content-Type", "text/html");
+    return res.end("<!doctype html><title>Proxy login</title>");
+  }
   const path = req.url || "";
   if (path === "/api/v1/me") return send(200, { user: { username: "exe_test" } });
   if (path === "/api/v1/visits" && req.method === "GET") return send(200, { items: [] });
@@ -112,6 +117,14 @@ try {
 
   const visitFile = join(temp, "visits.json");
   await writeFile(visitFile, JSON.stringify({ items: [{ name: "东京", region: "日本", group: "mine", when: "2025-05", imageId: uploadedImageId }] }));
+  // 反向代理以 HTTP 200 返回登录页时，不能误报授权成功或生成提交命令。
+  returnHtml = true;
+  for (const args of [["auth", "status"], ["visits", "prepare", visitFile]]) {
+    const invalid = await invoke(args);
+    assert(invalid.code !== 0 && !invalid.stdout.trim() && /JSON/.test(invalid.stderr)
+      && !invalid.stderr.includes("import commit"), `EXE accepted HTML for ${args[0]} ${args[1]}`);
+  }
+  returnHtml = false;
   call = await invoke(["visits", "prepare", visitFile]);
   assert(call.code === 0, "EXE visit prepare failed: " + call.stderr);
   const visitDraft = JSON.parse(call.stdout).draftId;

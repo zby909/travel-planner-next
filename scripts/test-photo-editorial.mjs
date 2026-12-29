@@ -45,8 +45,39 @@ export async function verifyPhotoEditorial({ page, browser, host, prisma, placeI
   const edited = page.locator(".memory-admin-photo").filter({ has: page.locator(`img[src="/api/media/${ids[1]}?w=640"]`) });
   assert.match(await edited.getByLabel("照片说明").inputValue(), /远山之外/);
   assert.ok(await edited.getByLabel("首页精选").isChecked());
-  await page.getByRole("button", { name: "保存相册整理" }).click();
-  await page.getByText("顺序、说明和精选有未保存的修改").waitFor({ state: "hidden" });
+  const backLink = page.locator('a.admin-back[href="/admin/places"]');
+  const prompts = [];
+  // 记录并取消离开操作，确认未保存时只提示一次，保存后直接离开。
+  function cancelLeave(dialog) {
+    prompts.push(dialog.message());
+    return dialog.dismiss();
+  }
+  page.on("dialog", cancelLeave);
+  try {
+    await page.locator('a[href="#place-info"]').click();
+    await page.locator("#place-info[open]").waitFor();
+    assert.equal(prompts.length, 0, "A same-page anchor triggered the unsaved guard");
+    const here = page.url();
+    await backLink.click();
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /未保存/);
+    assert.equal(page.url(), here);
+    assert.match(await edited.getByLabel("照片说明").inputValue(), /远山之外/);
+
+    const journal = page.locator('.place-note-form [name="content"]');
+    const originalText = await journal.inputValue();
+    await journal.fill(`${originalText}同时修改手记和相册。`);
+    await backLink.click();
+    assert.equal(prompts.length, 2, "A single click with two unsaved editors should prompt only once");
+    assert.equal(page.url(), here);
+    await journal.fill(originalText);
+    await page.getByRole("button", { name: "保存相册整理" }).click();
+    await page.getByText("顺序、说明和精选有未保存的修改").waitFor({ state: "hidden" });
+    await backLink.click();
+    assert.equal(prompts.length, 2, "A saved album triggered the unsaved guard");
+    await page.waitForURL(`${host}/admin/places`);
+  } finally { page.off("dialog", cancelLeave); }
+  await page.goto(edit);
   const selected = await prisma.travelPhoto.findUniqueOrThrow({ where: { mediaAssetId: ids[1] } });
   assert.equal(selected.isFeatured, true);
   assert.ok(selected.sortOrder < before.at(-1).sortOrder);
@@ -121,6 +152,42 @@ export async function verifyPhotoEditorial({ page, browser, host, prisma, placeI
   page.once("dialog", dialog => dialog.accept());
   await page.reload();
   await page.getByRole("button", { name: "丢弃草稿" }).click();
+
+  // 另一页先保存，刷新后恢复的本机草稿仍须携带旧版本，不能直接覆盖新手记。
+  const localText = "较早版本上暂存的文字。";
+  const remoteText = "恢复草稿之前另一页已保存的新手记。";
+  const content = note.locator('[name="content"]');
+  const revision = note.locator('[name="revision"]');
+  const oldRevision = await revision.inputValue();
+  await content.fill(localText);
+  await other.goto(edit);
+  await other.locator('.place-note-form [name="content"]').fill(remoteText);
+  await other.getByRole("button", { name: "保存到访记录" }).click();
+  await other.waitForURL(location => location.searchParams.get("noteSaved") === "1");
+  page.once("dialog", dialog => dialog.accept());
+  await page.reload();
+  const latestRevision = await revision.inputValue();
+  assert.notEqual(latestRevision, oldRevision);
+  await page.getByRole("button", { name: "恢复草稿" }).click();
+  assert.equal(await revision.inputValue(), oldRevision);
+  await note.getByRole("button", { name: "保存到访记录" }).click();
+  await note.getByRole("alert").waitFor();
+  assert.match(await note.getByRole("alert").innerText(), /另一位成员/);
+  assert.equal(await content.inputValue(), localText);
+  assert.equal((await prisma.travelMemory.findUniqueOrThrow({ where: { id: firstVisitId } })).content, remoteText);
+  await note.getByText("查看当前已保存的最新手记").click();
+  await note.locator("details[open]").getByText(remoteText, { exact: true }).waitFor();
+  await note.getByRole("button", { name: "已核对，基于最新版本继续编辑" }).click();
+  assert.equal(await revision.inputValue(), latestRevision);
+  assert.equal(await content.inputValue(), localText);
+  assert.equal(await page.evaluate(id => {
+    const key = Object.keys(sessionStorage).find(name => name.startsWith("travel-draft:") && name.endsWith(`:${id}`));
+    return key && JSON.parse(sessionStorage.getItem(key)).revision;
+  }, firstVisitId), Number(latestRevision), "Local draft was not rebased");
+  assert.equal((await prisma.travelMemory.findUniqueOrThrow({ where: { id: firstVisitId } })).content, remoteText);
+  await note.getByRole("button", { name: "保存到访记录" }).click();
+  await page.waitForURL(location => location.searchParams.get("noteSaved") === "1");
+  assert.equal((await prisma.travelMemory.findUniqueOrThrow({ where: { id: firstVisitId } })).content, localText);
   await otherContext.close();
 
   const plan = await prisma.travelPlan.create({ data: { title: "一次从计划到回忆的旅行", startDate: new Date("2026-10-01T12:00:00Z"), notes: "计划中的私人信息不复制到手记。" } });
@@ -133,6 +200,17 @@ export async function verifyPhotoEditorial({ page, browser, host, prisma, placeI
   assert.equal(recorded.group, "both");
   assert.equal((await prisma.travelPlan.findUniqueOrThrow({ where: { id: plan.id } })).status, "COMPLETED");
   assert.equal(await prisma.travelMemory.count({ where: { planId: plan.id, placeId } }), 1);
+  await page.goto(`${host}/admin/plans/${plan.id}/record`);
+  // 手动输入计划中同名同地区的地点，不应被当成一次成功的重访。
+  await page.getByRole("button", { name: /添加新地点/ }).click();
+  await page.getByLabel("新地点名称").fill(place.name);
+  await page.getByLabel("国家 / 地区").fill(place.region);
+  await page.getByRole("button", { name: "保存这次旅行的到访" }).click();
+  const skipped = page.locator("main form").getByRole("alert");
+  await skipped.waitFor();
+  assert.match(await skipped.innerText(), /未新增到访.*再记一次/);
+  assert.equal(new URL(page.url()).pathname, `/admin/plans/${plan.id}/record`);
+  assert.equal(await prisma.travelMemory.count({ where: { planId: plan.id } }), 1);
   await page.goto(`${host}/admin/plans/${plan.id}/record`);
   const repeatId = await page.locator('[name="requestId"]').inputValue();
   const repeatPlace = page.locator(`input[name="repeatPlaceIds"][value="${placeId}"]`);

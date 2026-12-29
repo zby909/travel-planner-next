@@ -57,11 +57,11 @@ export async function releaseUnusedMedia(tx: Prisma.TransactionClient, ids: stri
 export async function hasVisibleMediaReference(id: string): Promise<boolean> {
   const paths = [`/api/media/${id}`, `api/media/${id}`];
   const references = await Promise.all([
-    prisma.destination.count({ where: { isArchived: false, imagePath: { in: paths } } }),
-    prisma.visitedPlace.count({ where: { isArchived: false, image: { in: paths } } }),
-    prisma.travelPhoto.count({ where: {
+    prisma.destination.findFirst({ where: { isArchived: false, imagePath: { in: paths } }, select: { id: true } }),
+    prisma.visitedPlace.findFirst({ where: { isArchived: false, image: { in: paths } }, select: { id: true } }),
+    prisma.travelPhoto.findFirst({ where: {
       OR: [{ mediaAssetId: id }, { filePath: { in: paths } }], memory: visibleMemoryWhere,
-    } }),
+    }, select: { id: true } }),
   ]);
   return references.some(Boolean);
 }
@@ -71,11 +71,11 @@ export async function hasVisibleLegacyReference(path: string): Promise<boolean> 
   const paths = [path, `/${path}`, `api/legacy-media/${path}`, `/api/legacy-media/${path}`];
   const destinationId = path.match(/^images\/([a-z0-9_-]+)-[012]\.jpg$/i)?.[1];
   const references = await Promise.all([
-    prisma.visitedPlace.count({ where: { isArchived: false, image: { in: paths } } }),
-    prisma.destination.count({ where: { isArchived: false, OR: [
+    prisma.visitedPlace.findFirst({ where: { isArchived: false, image: { in: paths } }, select: { id: true } }),
+    prisma.destination.findFirst({ where: { isArchived: false, OR: [
       { imagePath: { in: paths } },
       ...(destinationId ? [{ id: destinationId, imagePath: null }] : []),
-    ] } }),
+    ] }, select: { id: true } }),
   ]);
   return references.some(Boolean);
 }

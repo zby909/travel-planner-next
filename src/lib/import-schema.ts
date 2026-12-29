@@ -129,6 +129,8 @@ export const destinationUpdateItemSchema = z.object({
   isArchived: z.boolean().optional(),
 }).strict().refine(item => Object.keys(item).length > 1, "至少提供一个需要更新的字段");
 
+export const MAX_TIMELINE_PLACES = 100;
+
 export const timelineItemSchema = z.object({
   id: safeText(64).optional(),
   year: z.number().int().min(1900).max(2100).optional(),
@@ -137,7 +139,7 @@ export const timelineItemSchema = z.object({
   title: safeText(100).optional(),
   note: z.string().trim().max(1200).optional(),
   sortOrder: z.number().int().min(-100000).max(100000).optional(),
-  placeIds: z.array(safeText(64)).max(100).optional(),
+  placeIds: z.array(safeText(64)).max(MAX_TIMELINE_PLACES).optional(),
 }).strict().superRefine((item, ctx) => {
   if (!item.id && (item.year === undefined || item.date === undefined || !item.group || !item.title)) {
     ctx.addIssue({ code: "custom", message: "新时间轴事件必须提供 year、date、group 和 title" });

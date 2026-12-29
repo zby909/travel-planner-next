@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { authenticateApi } from "@/lib/api-auth";
+import { requiredImportScopes } from "@/lib/import-scopes";
 import { prepareImport } from "@/lib/import-service";
 
 export const runtime = "nodejs";
@@ -37,10 +38,9 @@ export async function POST(request: NextRequest) {
   let raw: unknown;
   try { raw = JSON.parse(content); } catch { return NextResponse.json({ error: "invalid JSON" }, { status: 400 }); }
   const kind = raw && typeof raw === "object" && "kind" in raw ? raw.kind : null;
-  const scope = kind === "visits" || kind === "visits-update" || kind === "timeline" ? "visits:write"
-    : kind === "destinations" || kind === "destinations-update" ? "destinations:write" : null;
-  if (!scope) return NextResponse.json({ error: "kind must be visits, destinations, visits-update, destinations-update or timeline" }, { status: 400 });
-  if (!identity.scopes.includes(scope)) return NextResponse.json({ error: "not authorized" }, { status: 401 });
+  const scopes = requiredImportScopes(kind, "prepare");
+  if (!scopes) return NextResponse.json({ error: "kind must be visits, destinations, visits-update, destinations-update or timeline" }, { status: 400 });
+  if (!scopes.every(scope => identity.scopes.includes(scope))) return NextResponse.json({ error: "not authorized" }, { status: 401 });
   try {
     return NextResponse.json(await prepareImport(raw, identity.userId), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
