@@ -14,8 +14,9 @@ type PreservingFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action"> &
   action: (payload: FormData) => void;
 };
 
-// 在 React 19 中通过 transition 提交表单，避免服务端校验失败后自动重置用户已填写的输入。
-export function PreservingForm({ action, method, onSubmit, ...props }: PreservingFormProps) {
+// 在 React 19 中通过 transition 提交表单，水合完成前禁用控件，避免初始化覆盖输入或跳过提交拦截。
+export function PreservingForm({ action, children, method, onSubmit, ...props }: PreservingFormProps) {
+  const hydrated = useHydrated();
   return (
     <form
       {...props}
@@ -30,6 +31,10 @@ export function PreservingForm({ action, method, onSubmit, ...props }: Preservin
           : new FormData(event.currentTarget);
         startTransition(() => action(formData));
       }}
-    />
+    >
+      <fieldset className="preserving-fields" disabled={!hydrated}>
+        {children}
+      </fieldset>
+    </form>
   );
 }

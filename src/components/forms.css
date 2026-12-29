@@ -1,6 +1,7 @@
 .admin-form { display: grid; gap: 19px; min-width: 0; }
+.preserving-fields { display: contents; border: 0; padding: 0; margin: 0; min-width: 0; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.admin-form-grid > *, .admin-form > * { min-width: 0; }
+.admin-form-grid > *, .admin-form > *, .preserving-fields > * { min-width: 0; }
 .admin-form label { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #405a4f; font-size: 14px; font-weight: 550; }
 .admin-form label small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .admin-form :is(input:not([type=checkbox], [type=radio]), textarea, select), .place-search input {

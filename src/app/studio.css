@@ -66,7 +66,7 @@
 .admin-panel h2 { margin: 0 0 18px; font: 600 21px/1.4 var(--serif); }
 .admin-body .admin-panel > :last-child { margin-bottom: 0; }
 main > .admin-panel + .admin-panel, .admin-records, .admin-panel + .admin-list, .admin-form + .admin-panel { margin-top: 22px; }
-.admin-form > .admin-panel, .admin-form > .admin-disclosure, .place-settings > .admin-panel { margin-block: 0; }
+.admin-form .admin-panel, .admin-form .admin-disclosure, .place-settings > .admin-panel { margin-block: 0; }
 .admin-form h2 + .muted-copy { margin-top: -8px; }
 .admin-cover-preview { object-fit: cover; border-radius: 10px; height: auto; }
 .admin-body .button:not(.button-dark) { background: #f5f7ee; border-color: #cdd7c7; }
