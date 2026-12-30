@@ -34,11 +34,31 @@ Kamakura gets one pin on the map. Open it to find **three separate visits**, eac
 
 ## Quick start
 
-Run the prebuilt Linux AMD64 image with Docker. This command makes the site accessible only from your computer.
+Single container + single SQLite file with no external database or cache required—runs comfortably in 512 MB RAM. Start the prebuilt Linux AMD64 image on localhost:
 
 ```sh
 docker run -d --name travel-journal -p 127.0.0.1:3000:3000 -v travel-journal-data:/app/data ghcr.io/zby909/travel-planner-next:latest
 ```
+
+<details>
+<summary><strong>Run with Docker Compose (NAS / VPS)</strong></summary>
+
+```yaml
+services:
+  travel-journal:
+    image: ghcr.io/zby909/travel-planner-next:latest
+    container_name: travel-journal
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - travel-journal-data:/app/data
+
+volumes:
+  travel-journal-data:
+```
+
+</details>
 
 1. Open [first-time setup](http://localhost:3000/setup), name the journal and create the administrator account. The form preselects **members only**.
 2. Open **Record a trip** (`/admin/places/new`). Choose a new or existing place, save the visit and add photos to its album.
@@ -55,6 +75,13 @@ The `travel-journal-data` volume holds the database and photos. Before upgrading
 - **On the road**, search for a place to fill in its coordinates. Both members can write, and a revision check catches conflicting edits before they overwrite an entry.
 - **Back home**, bring dates and travelers over from a plan or record a visit directly. Order and caption photos, then feature a favorite on the cover.
 - **Years later**, pick a place on the map or filter visits by who went. You can recover a deleted visit from the trash.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/preview/footprint-map-mobile.jpg">
+  <img src="docs/preview/footprint-map.jpg" width="100%" alt="Offline footprint map with country, province and city views color-coded by shared visits and each partner's solo trips.">
+</picture>
+
+<p align="center"><sub>Offline country, province and city footprint map color-coded by traveler—no third-party map API required. Shown with fictional pins.</sub></p>
 
 <details>
 <summary><strong>Photos, storage and backups</strong></summary>
@@ -86,11 +113,11 @@ Legacy `/memories` links redirect to the places page. A site supports two active
 <details>
 <summary><strong>Local development and testing</strong></summary>
 
-The app uses Next.js App Router, React, TypeScript, Prisma, SQLite and Sharp. Install Node.js 22.13 or later and run these commands in PowerShell from a fresh clone.
+The app uses Next.js App Router, React, TypeScript, Prisma, SQLite and Sharp. Install Node.js 22.13 or later and start the dev server from a fresh clone:
 
-```powershell
+```sh
 npm ci
-Copy-Item .env.example .env
+cp .env.example .env
 npm run db:generate
 npm run db:deploy
 npm run dev

@@ -34,11 +34,31 @@
 
 ## 快速开始
 
-在安装了 Docker 的电脑上运行以下命令。预构建镜像适用于 Linux AMD64，服务只对本机开放。
+单容器 + SQLite 单文件，无需外部数据库或缓存服务，512 MB 内存即可运行。在安装了 Docker 的电脑或服务器上运行以下命令（Linux AMD64，默认仅本机开放）：
 
 ```sh
 docker run -d --name travel-journal -p 127.0.0.1:3000:3000 -v travel-journal-data:/app/data ghcr.io/zby909/travel-planner-next:latest
 ```
+
+<details>
+<summary><strong>使用 Docker Compose 启动（适合 NAS / 1Panel / VPS）</strong></summary>
+
+```yaml
+services:
+  travel-journal:
+    image: ghcr.io/zby909/travel-planner-next:latest
+    container_name: travel-journal
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - travel-journal-data:/app/data
+
+volumes:
+  travel-journal-data:
+```
+
+</details>
 
 1. 打开 [首次布置](http://localhost:3000/setup)，给手记取名，创建管理员账号。网页默认选择 **仅我们两人可见**。
 2. 点 **记录旅行**，新建地点或选择「重访已有地点」。保存手记后，再把照片放进这次到访的相册。
@@ -55,6 +75,13 @@ docker run -d --name travel-journal -p 127.0.0.1:3000:3000 -v travel-journal-dat
 - **旅途中**，搜地名填入坐标，写几句见闻。两个人可以分别补记，保存时会检查对方是否已经改过同一篇手记。
 - **回来后**，从计划带入日期和同行人，或直接记录一次旅行。给照片排序、配字，把喜欢的一张选作首页封面。
 - **想重温时**，在地图上找一个地方，或按同行人筛选足迹。误删的到访可以从回收站找回。
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/preview/footprint-map-mobile.jpg">
+  <img src="docs/preview/footprint-map.jpg" width="100%" alt="离线足迹地图：支持国家、省份、城市三级切换，用三种颜色区分我们一起去过、我单独去过和你单独去过的地方。">
+</picture>
+
+<p align="center"><sub>离线国家 / 省份 / 城市三级足迹地图，按同行人区分颜色，不依赖外部地图 API。图中足迹为虚构示例。</sub></p>
 
 <details>
 <summary><strong>照片、容量与备份</strong></summary>
@@ -86,11 +113,11 @@ docker run -d --name travel-journal -p 127.0.0.1:3000:3000 -v travel-journal-dat
 <details>
 <summary><strong>本地开发与测试</strong></summary>
 
-项目使用 Next.js App Router、React、TypeScript、Prisma、SQLite 和 Sharp。安装 Node.js 22.13 或更高版本后，在新克隆的仓库根目录用 PowerShell 启动开发环境。
+项目使用 Next.js App Router、React、TypeScript、Prisma、SQLite 和 Sharp。安装 Node.js 22.13 或更高版本后，在新克隆的仓库根目录启动开发环境：
 
-```powershell
+```sh
 npm ci
-Copy-Item .env.example .env
+cp .env.example .env
 npm run db:generate
 npm run db:deploy
 npm run dev
